@@ -60,7 +60,20 @@
   .lede { max-width: 660px; margin: 0 auto; color: var(--dim); font-size: 19px; position: relative; }
   .cta { display: flex; gap: 12px; justify-content: center; margin: 34px 0 16px; flex-wrap: wrap; position: relative; }
   .meta { font-size: 13px; color: var(--muted); position: relative; }
-  .stage-wrap { position: relative; margin: 64px auto 0; max-width: 1040px; border-radius: 26px; padding: 1.5px; background: conic-gradient(from var(--angle, 0deg), transparent 0 60%, var(--accent) 75%, #ffd2b8 80%, transparent 90%); animation: spin 7s linear infinite; }
+  .demo { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; max-width: 1160px; margin: 64px auto 0; text-align: left; align-items: start; }
+  .controls { position: relative; border: 1px solid var(--line); border-radius: 22px; background: color-mix(in srgb, var(--panel) 92%, transparent); padding: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 16px; transition: box-shadow .3s, border-color .3s; }
+  .controls.flash { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); }
+  .controls h4 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 700; }
+  .controls label { display: block; margin-bottom: 6px; color: var(--dim); }
+  .controls input[type=range] { width: 100%; accent-color: var(--accent); }
+  .controls .val { float: right; font-family: var(--mono); color: var(--dim); }
+  .grid-btn { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .grid-btn button, .chip { border: 1px solid var(--line); background: var(--panel-2); color: var(--text); padding: 6px 8px; border-radius: 8px; font: 500 12px var(--font); cursor: pointer; transition: border-color .2s, background .2s; }
+  .grid-btn button:hover, .chip:hover { border-color: var(--accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+  .chip.on { background: var(--accent); border-color: transparent; color: #1b0f0a; font-weight: 650; }
+  .opt-title { color: var(--muted); font-size: 11.5px; margin: 2px 0 4px; }
+  .stage-wrap { position: relative; margin: 0; max-width: none; border-radius: 26px; padding: 1.5px; background: conic-gradient(from var(--angle, 0deg), transparent 0 60%, var(--accent) 75%, #ffd2b8 80%, transparent 90%); animation: spin 7s linear infinite; }
   @property --angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
   @keyframes spin { to { --angle: 360deg; } }
   .stage { position: relative; border-radius: 25px; background: linear-gradient(180deg, var(--bg-2), var(--bg)); overflow: hidden; text-align: left; box-shadow: 0 40px 120px rgba(0,0,0,.35); }
@@ -152,6 +165,7 @@
   footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   [data-lang="en"] [lang="zh"], [data-lang="zh"] [lang="en"] { display: none !important; }
   @media (max-width: 900px) {
+    .demo { grid-template-columns: 1fr; }
     .platforms, .features, .mascots, .steps, .steps.four { grid-template-columns: 1fr; } .privacy { grid-template-columns: 1fr 1fr; }
     nav .links, .gh { display: none; } .card { min-width: 0; left: 20px; right: 20px; } .chat { padding: 24px 22px 0; } .composer-area { padding: 110px 22px 40px; } .bars { left: 40px; right: 40px; } .hint-tag { display: none; }
   }
@@ -190,7 +204,8 @@
   </div>
   <div class="meta">v2.13 · MIT · <span lang="en">No account · No network · No telemetry</span><span lang="zh">无需账号 · 不联网 · 不收集数据</span></div>
 
-  <div class="stage-wrap reveal" id="stage">
+  <div class="demo reveal" id="demo">
+  <div class="stage-wrap" id="stage">
     <div class="stage">
       <div class="stage-top"><span></span><span></span><span></span><b>Claude · Code</b></div>
       <div class="chat" id="chat">
@@ -208,9 +223,33 @@
           <div class="pace" id="pace"></div>
         </div>
         <div class="composer"><span lang="en">Reply to Claude…</span><span lang="zh">回复 Claude…</span><span class="send"></span></div>
-        <div class="hint-tag"><span><kbd>hover</kbd> <span lang="en">the bars</span><span lang="zh">用量条</span></span><span><kbd>click</kbd> <span lang="en">poke the crab</span><span lang="zh">戳螃蟹</span></span><span><kbd>rub</kbd> <span lang="en">pet it</span><span lang="zh">摸摸它</span></span></div>
+        <div class="hint-tag"><span><kbd>hover</kbd> <span lang="en">the bars</span><span lang="zh">用量条</span></span><span><kbd>click</kbd> <span lang="en">poke</span><span lang="zh">戳一下</span></span><span><kbd>rub</kbd> <span lang="en">pet</span><span lang="zh">摸摸</span></span><span><kbd>double-click</kbd> <span lang="en">settings</span><span lang="zh">设置</span></span></div>
       </div>
     </div>
+  </div>
+  <aside class="controls" id="controls">
+    <div><h4><span lang="en">Simulate usage</span><span lang="zh">模拟用量</span></h4>
+      <label>5h <span class="val" id="v5">18%</span><input type="range" id="s5" min="0" max="100" value="18"></label>
+      <label>1w <span class="val" id="v1">9%</span><input type="range" id="s1" min="0" max="100" value="9"></label>
+    </div>
+    <div><h4><span lang="en">Mascot reacts</span><span lang="zh">吉祥物反应</span></h4>
+      <div class="grid-btn">
+        <button data-pose="typing"><span lang="en">Type</span><span lang="zh">打字</span></button>
+        <button data-pose="send"><span lang="en">Send</span><span lang="zh">发送</span></button>
+        <button data-pose="working"><span lang="en">Claude works</span><span lang="zh">Claude 工作</span></button>
+        <button data-pose="done"><span lang="en">Reply lands</span><span lang="zh">回复完成</span></button>
+        <button data-pose="sleep"><span lang="en">Idle 5 min</span><span lang="zh">闲置 5 分钟</span></button>
+        <button data-pose="poke"><span lang="en">Poke it</span><span lang="zh">戳一下</span></button>
+      </div>
+    </div>
+    <div id="settings-sim"><h4><span lang="en">Settings</span><span lang="zh">设置</span></h4>
+      <div class="opt-title"><span lang="en">Mascot</span><span lang="zh">吉祥物</span></div><div class="chips" data-opt="mascot"></div>
+      <div class="opt-title"><span lang="en">Size</span><span lang="zh">大小</span></div><div class="chips" data-opt="size"></div>
+      <div class="opt-title"><span lang="en">Colors</span><span lang="zh">配色</span></div><div class="chips" data-opt="palette"></div>
+      <div class="opt-title"><span lang="en">Bars</span><span lang="zh">用量条</span></div><div class="chips" data-opt="bar"></div>
+    </div>
+    <button class="chip" id="replay"><span lang="en">↺ Replay the story</span><span lang="zh">↺ 重新播放</span></button>
+  </aside>
   </div>
 </header>
 

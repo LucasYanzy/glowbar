@@ -6,7 +6,7 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const G = window.Glowbar;
   const lang = () => document.body.dataset.lang;
-  const CELL = 5; // CSS pixels per sprite pixel on the stage
+  let CELL = 5; // CSS pixels per sprite pixel on the stage; follows the Size setting
 
   // ---- Fireflies in the background -----------------------------------------
   const sky = $('fireflies');
@@ -44,15 +44,25 @@
 
   // ---- Hero stage ----------------------------------------------------------
   const walker = $('walker');
+  const state = { used5: 18, used1: 9, pose: 'idle', hovering: false, pinned: false, auto: true,
+    mascot: 'crab', size: 'medium', palette: 'orange', bar: 'medium' };
   const fitWalker = () => {
+    const height = { small: 52, medium: 65, large: 88 }[state.size];
+    walker.style.height = `${height}px`;
+    CELL = height / G.GRID_H;
     walker.width = Math.max(24, Math.floor(walker.clientWidth / CELL));
     walker.height = G.GRID_H;
   };
   fitWalker();
-  let hero = G.create('crab', { gridW: walker.width, walkLength: 3 });
-  addEventListener('resize', () => { fitWalker(); const x = hero.x; hero = G.create('crab', { gridW: walker.width, walkLength: 3 }); hero.x = Math.min(x, walker.width - 16); });
-
-  const state = { used5: 18, used1: 9, pose: 'idle', hovering: false, pinned: false, auto: true };
+  let hero = G.create(state.mascot, { gridW: walker.width, walkLength: 3 });
+  const rebuildHero = () => {
+    fitWalker();
+    const x = hero.x;
+    hero = G.create(state.mascot === 'none' ? 'crab' : state.mascot, { gridW: walker.width, walkLength: 3 });
+    hero.x = Math.min(x, walker.width - 16);
+    walker.style.visibility = state.mascot === 'none' ? 'hidden' : '';
+  };
+  addEventListener('resize', rebuildHero);
   let poseTimer;
   const react = (pose, ms) => {
     clearTimeout(poseTimer);
@@ -60,7 +70,12 @@
     if (ms) poseTimer = setTimeout(() => { state.pose = 'idle'; }, ms);
   };
   const level = () => (state.used5 >= 85 ? 'critical' : state.used5 >= 60 ? 'low' : 'ok');
-  const tone = p => (p >= 85 ? '#ffab75' : p >= 60 ? '#ed9a6a' : '#e0855c');
+  // Each theme stays in its hue and brightens as the window fills, like the plugin.
+  const palettes = {
+    orange: ['#e0855c', '#ed9a6a', '#ffab75'], blue: ['#4f86ec', '#6b9cf5', '#93b8ff'],
+    auto: ['var(--accent)', 'var(--accent)', 'var(--accent)'], mono: ['var(--muted)', 'var(--dim)', 'var(--text)'],
+  };
+  const tone = p => palettes[state.palette][p >= 85 ? 2 : p >= 60 ? 1 : 0];
   const resetText = minutes => {
     const zh = lang() === 'zh';
     if (minutes < 60) return zh ? `${minutes} 分钟后重置` : `resets in ${minutes} min`;
@@ -75,8 +90,13 @@
       const el = $(id);
       el.style.width = `${used}%`;
       el.style.setProperty('--bar', tone(used));
-      el.parentElement.classList.toggle('hot', id === 'fill5' && used >= 85);
+      const base = { thin: 3, medium: 4, thick: 6 }[state.bar] * (id === 'fill1' ? 0.75 : 1);
+      el.parentElement.style.height = `${used >= 85 ? base + 2 : base}px`;
     }
+    $('v5').textContent = `${state.used5}%`; $('s5').value = state.used5;
+    $('v1').textContent = `${state.used1}%`; $('s1').value = state.used1;
+    document.querySelector('.composer .send').style.background = palettes[state.palette][0];
+    renderChips();
     for (const [k, used, minutes] of [['5', state.used5, 20 + Math.round((100 - state.used5) * 1.6)], ['1', state.used1, 4 * 1440 + 9 * 60]]) {
       $(`m${k}`).style.width = `${used}%`;
       $(`m${k}`).style.background = tone(used);
@@ -93,11 +113,13 @@
     $('ghost5').style.width = `${Math.max(0, projected - state.used5)}%`;
     const pace = $('pace');
     const zh = lang() === 'zh';
+    pace.style.color = '';
     if (!rate) { pace.className = 'pace'; pace.textContent = zh ? '再用一会儿就能预测节奏' : 'Pace forecast after a bit more use'; }
     else if (runout < resetIn) {
       const at = new Date(Date.now() + runout * 60000).toTimeString().slice(0, 5);
       const early = Math.round(resetIn - runout);
       pace.className = 'pace warn';
+      pace.style.color = tone(100);
       pace.textContent = zh ? `⚠ 5h · 照这个速度约 ${at} 用完，比重置早 ${early} 分` : `⚠ 5h · runs out ~${at} at this pace, ${early}m early`;
     } else { pace.className = 'pace'; pace.textContent = zh ? '5h · 照这个速度，撑得到重置 ✓' : '5h · on pace to last until reset ✓'; }
     $('pin').textContent = state.pinned ? ' · 📌' : '';
@@ -107,9 +129,11 @@
   // A loop that tells the story on its own: Claude works, usage climbs, the
   // reply lands, the card pops, the window resets.
   const chat = [...document.querySelectorAll('#chat .msg')];
+  let run = 0;
   const story = async () => {
-    const wait = ms => new Promise(r => setTimeout(r, ms));
-    for (;;) {
+    const id = ++run;
+    const wait = ms => new Promise((resolve, reject) => setTimeout(() => (id === run && state.auto ? resolve() : reject(new Error('stopped'))), ms));
+    try { for (;;) {
       chat.forEach(m => m.classList.remove('show'));
       state.used5 = 18; state.used1 = 9; render();
       await wait(600); chat[0].classList.add('show');
@@ -124,11 +148,42 @@
       await wait(2600);
       react('sleep'); await wait(3600); react('idle');
       await wait(1200);
-    }
+    } } catch { /* the visitor took over */ }
   };
+  // Anything the visitor touches stops the autoplay and hands them the controls.
+  const takeOver = () => { state.auto = false; run++; chat.forEach(m => m.classList.add('show')); };
+
+  const options = {
+    mascot: [['crab', 'Crab', '螃蟹'], ['firefly', 'Firefly', '萤火虫'], ['bot', 'Robot', '机器人'], ['none', 'Hide', '隐藏']],
+    size: [['small', 'Small', '小'], ['medium', 'Medium', '中'], ['large', 'Large', '大']],
+    palette: [['orange', 'Orange', '橙'], ['auto', 'Auto', '自动'], ['blue', 'Blue', '蓝'], ['mono', 'Mono', '单色']],
+    bar: [['thin', 'Thin', '细'], ['medium', 'Medium', '中'], ['thick', 'Thick', '粗']],
+  };
+  function renderChips() {
+    for (const holder of document.querySelectorAll('[data-opt]')) {
+      const key = holder.dataset.opt;
+      holder.replaceChildren(...options[key].map(([value, en, zh]) => {
+        const chip = document.createElement('button');
+        chip.className = `chip${state[key] === value ? ' on' : ''}`;
+        chip.textContent = lang() === 'zh' ? zh : en;
+        chip.onclick = () => { state[key] = value; if (key === 'mascot' || key === 'size') rebuildHero(); render(); };
+        return chip;
+      }));
+    }
+  }
+  $('s5').addEventListener('input', e => { takeOver(); state.used5 = Number(e.target.value); render(); });
+  $('s1').addEventListener('input', e => { takeOver(); state.used1 = Number(e.target.value); render(); });
+  for (const b of document.querySelectorAll('[data-pose]')) {
+    b.addEventListener('click', () => {
+      takeOver();
+      if (b.dataset.pose === 'poke') { react('idle'); hero.poke(); return; }
+      react(b.dataset.pose, { typing: 700, send: 800, done: 1800 }[b.dataset.pose]);
+    });
+  }
+  $('replay').addEventListener('click', () => { state.auto = true; state.pinned = false; state.hovering = false; react('idle'); story(); });
 
   const bars = $('bars');
-  bars.addEventListener('mouseenter', () => { state.auto = false; state.hovering = true; render(); });
+  bars.addEventListener('mouseenter', () => { state.hovering = true; render(); });
   bars.addEventListener('mouseleave', () => { setTimeout(() => { if (!$('card').matches(':hover')) { state.hovering = false; render(); } }, 450); });
   $('card').addEventListener('mouseleave', () => { state.hovering = false; render(); });
   bars.addEventListener('click', () => { state.pinned = !state.pinned; render(); });
@@ -147,6 +202,14 @@
   });
   walker.addEventListener('mouseleave', () => { hero.hovered = false; });
   walker.addEventListener('click', e => { if (overCrab(pointerCell(e))) hero.poke(); });
+  // A double click opens settings in the plugin; here it lights up the settings controls.
+  walker.addEventListener('dblclick', e => {
+    if (!overCrab(pointerCell(e))) return;
+    const controls = $('controls');
+    controls.classList.add('flash');
+    setTimeout(() => controls.classList.remove('flash'), 1200);
+    $('settings-sim').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
 
   // ---- Platform minis and mascot cards -----------------------------------
   const minis = [...document.querySelectorAll('[data-mini]')].map(canvas => {
