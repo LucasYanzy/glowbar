@@ -232,6 +232,39 @@ test('a double click on the mascot opens the settings pane, whose buttons apply 
   await ui.unmount();
 });
 
+test('when the desktop does not place the pane, settings appear beside the composer and always fit', {
+  options: { language: 'English' },
+}, async ($, on) => {
+  const clock = mock.clock(on, { now });
+  on('ui.open', () => ({ value: { isPlaced: false, reason: 'below 144 columns' } }));
+  on('ui.toast', () => ({ value: undefined }));
+  on('session.start', (_host, e) => ({ cwd: e.cwd }));
+  on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: false } }));
+  on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true });
+  for (const floatRows of [8, 12, 20]) {
+    const ui = await $.ui.mount({ ...prompt, props: { ...prompt.props, floatRows } });
+    const reply = await $.command.run({ command: 'glowbar', args: '' } as never);
+    expect(reply.text).toContain('2.13.2');
+    expect(reply.text).toContain('settings card');
+    await clock.advance(200);
+    const card = (await ui.find({ key: 'settings' }))?.props as { bottom: number; height: number } | undefined;
+    expect(card).toBeDefined();
+    // The whole card sits inside the space the desktop gives the plugin.
+    expect(card!.bottom + card!.height).toBeLessThanOrEqual(floatRows);
+    const rows = ((await ui.find({ key: 'settings-card' }))?.props.props as { rows: { id: string }[] }).rows;
+    expect(rows[0]?.id).toBe('mascot');
+    if (floatRows >= 20) expect(rows).toHaveLength(8);
+    // Its ✕ closes it.
+    const width = ((await ui.find({ key: 'settings-card' }))?.props.props as { width: number }).width;
+    await ui.pointer({ type: 'down', x: width - 1, y: 0, button: 'left', in: 'settings-card' });
+    await ui.pointer({ type: 'up', x: width - 1, y: 0, button: 'left', in: 'settings-card' });
+    await clock.advance(200);
+    expect(await ui.find({ key: 'settings' })).toBeUndefined();
+    await ui.unmount();
+  }
+});
+
 test('the mascot dozes off after five quiet minutes and wakes when you type', async ($, on) => {
   const clock = mock.clock(on, { now });
   on('session.start', (_host, e) => ({ cwd: e.cwd }));

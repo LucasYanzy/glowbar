@@ -163,7 +163,7 @@ export function mascot(draw: (ctx: DrawContext) => Rect[]): ClientModule<MascotP
         // Two clicks close together open settings; one is a poke.
         if (current.frame - current.lastUp <= 3) {
           surface.setState({ ...current, lastUp: -99, reaction: null });
-          surface.post('glowbar:settings');
+          surface.post('glowbar:settings:mascot');
           return;
         }
         const next = { ...current, lastUp: current.frame, action: null };

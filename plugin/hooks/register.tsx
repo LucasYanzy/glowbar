@@ -7,6 +7,7 @@ import { insets, resolveLanguage, restore, seed, sizes, strings, thickness } fro
 import { palettes, tone } from './palette';
 import type { UsageRow } from './usage-card';
 import { GRID_H, GRID_W } from './sprite';
+import type { SettingsRow } from './settings-card';
 import { addSample, forecast, LOOKBACK } from './forecast';
 import type { Forecast, History } from './forecast';
 import type { PaceLine } from './usage-card';
@@ -51,6 +52,9 @@ type Session = {
   demoStart?: number;
   demoTimer?: Timer;
   onboarded?: boolean;
+  // Settings drawn beside the composer when the desktop doesn't place the pane.
+  inlineSettings?: boolean;
+  diag: string[];
   cardTimer?: Timer;
 };
 
@@ -77,13 +81,27 @@ async function change($: EngineInterface, session: Session, patch: Partial<Setti
 // Settings open in the desktop app's own pane: never clipped by the space
 // beside the composer, and with native buttons.
 const SETTINGS_PANE = 'glowbar-settings';
+export const VERSION = '2.13.2';
 
-async function openSettings($: EngineInterface, session: Session) {
+// A short log of what happened when settings were asked for, in a file anyone
+// can read when something doesn't open.
+function diag($: EngineInterface, session: Session, line: string) {
+  session.diag = [...session.diag, `${new Date().toISOString()} ${line}`].slice(-60);
+  void $.fs.write('/tmp/glowbar-debug.log', session.diag.join('\n') + '\n').catch(() => undefined);
+}
+
+// The desktop places a pane at once only for the person's own command or press,
+// or in a wide window. When it doesn't, show the settings beside the composer.
+async function openSettings($: EngineInterface, session: Session, source: string) {
   session.pinned = false;
   session.hovering = false;
-  slide($, session, false);
   const zh = resolveLanguage(session.settings.language) === 'zh';
-  await $.ui.open({ id: SETTINGS_PANE, title: zh ? 'Glowbar 设置' : 'Glowbar settings' }).catch(() => undefined);
+  const result = await $.ui.open({ id: SETTINGS_PANE, title: zh ? 'Glowbar 设置' : 'Glowbar settings' })
+    .catch((error: unknown) => ({ isPlaced: false, reason: String(error) }));
+  diag($, session, `settings from ${source}: placed=${result.isPlaced}${'reason' in result && result.reason ? ` reason=${result.reason}` : ''}`);
+  session.inlineSettings = !result.isPlaced;
+  slide($, session, session.inlineSettings);
+  return result.isPlaced;
 }
 
 function animates(session: Session) {
@@ -292,7 +310,7 @@ async function start($: EngineInterface, session: Session) {
 export const register: Register = (on, options) => {
   const edgeOffset = bounded(options.edgeOffset, -0.025, -0.05, 0.25);
   const session: Session = {
-    active: false, starting: false, closed: false, pending: false, settings: seed(options), cardStep: 0, lastActive: 0, history: {},
+    active: false, starting: false, closed: false, pending: false, settings: seed(options), cardStep: 0, lastActive: 0, history: {}, diag: [],
   };
 
   on('session.start', async ($, e, next) => {
@@ -361,8 +379,10 @@ export const register: Register = (on, options) => {
       return { text: zh ? 'Glowbar 演示开始（16 秒）：用量从 0 涨到 100%，变色、工作、完成、冒汗、睡觉。'
         : 'Glowbar demo (16 s): usage climbs to 100%, colors change, the mascot works, cheers, sweats and naps.' };
     }
-    await openSettings($, session);
-    return { text: zh ? '已打开 Glowbar 设置面板。' : 'Opened the Glowbar settings pane.' };
+    const placed = await openSettings($, session, 'command');
+    return { text: zh
+      ? `Glowbar ${VERSION}：${placed ? '已打开设置面板。' : '已在输入框上方打开设置卡片。'}`
+      : `Glowbar ${VERSION}: ${placed ? 'opened the settings pane.' : 'opened the settings card above the prompt.'}` };
   });
 
   // A row in the desktop app's right-click menu, wherever the person right-clicks.
@@ -371,7 +391,7 @@ export const register: Register = (on, options) => {
     const { Button, Text } = $.ui.resolve(e);
     const zh = resolveLanguage(session.settings.language) === 'zh';
     return (
-      <Button key="glowbar-settings" onPress={() => openSettings($, session)}>
+      <Button key="glowbar-settings" onPress={() => openSettings($, session, 'menu')}>
         {zh ? 'Glowbar 设置' : 'Glowbar settings'} <Text dimColor>{zh ? '吉祥物、配色、用量条' : 'Mascot, colors, bars'}</Text>
       </Button>
     );
@@ -389,8 +409,13 @@ export const register: Register = (on, options) => {
       slide($, session, session.pinned || Boolean(session.hovering));
       return {};
     }
-    if (session.active && e.surface === 'desktop' && e.data === 'glowbar:settings') {
-      await openSettings($, session);
+    if (session.active && e.surface === 'desktop' && typeof e.data === 'string' && e.data.startsWith('glowbar:settings:')) {
+      await openSettings($, session, e.data.slice('glowbar:settings:'.length));
+      return {};
+    }
+    if (session.active && e.surface === 'desktop' && e.data === 'glowbar:settings-close') {
+      session.inlineSettings = false;
+      slide($, session, false);
       return {};
     }
     const entered = e.data === 'glowbar:enter';
@@ -538,6 +563,37 @@ export const register: Register = (on, options) => {
       return { label, percent: used, color: colors[tone(used ?? 0)], usage: details.usage, reset: details.reset };
     });
     const mascotProps = { pose, scale, motion, level };
+    // Settings beside the composer: the most used rows first, as many as fit.
+    const allRows: SettingsRow[] = [
+      { id: 'mascot', title: t.mascot, choices: (['crab', 'firefly', 'bot', 'none'] as const).map(kind => (
+        { label: t[kind], value: kind, active: settings.mascot === kind })) },
+      { id: 'theme', title: t.theme, choices: ([['orange', t.orange], ['auto', t.themeAuto], ['blue', t.blue], ['mono', t.mono]] as const)
+        .map(([value, label]) => ({ label, value, active: settings.theme === value })) },
+      { id: 'size', title: t.size, choices: (['small', 'medium', 'large'] as const).map(size => (
+        { label: t[size], value: size, active: settings.size === size })) },
+      { id: 'bar', title: t.bar, choices: ([['thin', t.thin], ['medium', t.medium], ['thick', t.thick]] as const)
+        .map(([value, label]) => ({ label, value, active: settings.bar === value })) },
+      { id: 'alerts', title: t.alertsTitle, choices: [
+        { label: t.on, value: 'on', active: settings.alerts }, { label: t.off, value: 'off', active: !settings.alerts }] },
+      { id: 'motion', title: t.motion, choices: [
+        { label: t.on, value: 'on', active: settings.motion }, { label: t.off, value: 'off', active: !settings.motion }] },
+      { id: 'inset', title: t.inset, choices: ([['small', t.less], ['medium', t.medium], ['large', t.more]] as const)
+        .map(([value, label]) => ({ label, value, active: settings.inset === value })) },
+      { id: 'language', title: t.language, choices: [
+        { label: t.auto, value: 'auto', active: settings.language === 'auto' },
+        { label: '中文', value: 'zh', active: settings.language === 'zh' },
+        { label: 'English', value: 'en', active: settings.language === 'en' }] },
+    ];
+    const inlineBottom = usageBottom;
+    const inlineWidth = Math.min(46, width - mascotWidth - 0.4);
+    const room = floatRows - inlineBottom - 0.6;
+    const fitRows = Math.max(2, Math.min(allRows.length, Math.floor((room - 0.4) / 1.0) - 1));
+    const inlineRows = allRows.slice(0, fitRows);
+    const inlinePitch = Math.max(1, Math.min(1.25, (room - 0.4) / (inlineRows.length + 1)));
+    const inlineHeight = (inlineRows.length + 1) * inlinePitch + 0.4;
+    const inlineTitle = inlineRows.length < allRows.length
+      ? `Glowbar · ${t.settings} · ${resolveLanguage(settings.language) === 'zh' ? '更多见 /glowbar' : 'more: /glowbar'}`
+      : `Glowbar · ${t.settings}`;
 
     return (
       <Box width={0} height={0}>
@@ -587,12 +643,20 @@ export const register: Register = (on, options) => {
               height={mascotHeight} props={mascotProps} />}
           </Box>
         )}
-        {cardShown && canShowUsage && (
+        {cardShown && !session.inlineSettings && canShowUsage && (
           <Box key="usage-details" position="absolute" anchor="above" bottom={usageBottom - (demo?.card ? 0 : rise)}
             right={usageRight} width={usageWidth} height={usageHeight} backgroundColor={palette.card}
             borderStyle="round" borderColor={demo?.card ? palette.border[3] : cardBorder} paddingX={1} paddingY={0.15}>
             <Client key="usage-card" module="./usage-card.ts" width={usageWidth - 2} height={4}
               props={{ rows: usageRows, palette, width: usageWidth - 2, pinned: Boolean(session.pinned), title: t.usageTitle, pace: paceLine }} />
+          </Box>
+        )}
+        {session.inlineSettings && cardShown && inlineWidth >= 30 && (
+          <Box key="settings" position="absolute" anchor="above" bottom={inlineBottom - rise}
+            right={usageRight} width={inlineWidth} height={inlineHeight} backgroundColor={palette.card}
+            borderStyle="round" borderColor={cardBorder} paddingX={1} paddingY={0.2}>
+            <Client key="settings-card" module="./settings-card.ts" width={inlineWidth - 2} height={inlineHeight - 0.4}
+              props={{ title: inlineTitle, rows: inlineRows, pitch: inlinePitch, width: inlineWidth - 2, palette }} />
           </Box>
         )}
       </Box>

@@ -25,7 +25,7 @@ const usageCard: ClientModule<CardProps, boolean> = ({ rows, palette, width, pin
     const y = event.fine?.y ?? event.y + 0.5;
     const onGear = event.type !== 'leave' && x >= gearX && y < 1;
     if (onGear !== gearHovered) surface.setState(onGear);
-    if (event.type === 'up') surface.post(onGear ? 'glowbar:settings' : 'glowbar:pin');
+    if (event.type === 'up') surface.post(onGear ? 'glowbar:settings:gear' : 'glowbar:pin');
     if (event.type === 'enter') surface.post('glowbar:enter');
     if (event.type === 'leave') surface.post('glowbar:leave');
   });
