@@ -1,0 +1,95 @@
+<div align="center">
+
+<img src="assets/icon.png" width="96" alt="Glowbar 图标">
+
+# Glowbar
+
+**Claude 额度，亮在输入框上方。**
+
+两条细线贴在 Claude Code 输入框上沿，显示 5 小时和每周用量。
+悬停查看精确数字和重置时间，还有一只像素吉祥物陪着你。
+
+[官网和在线演示](https://lucasyanzy.github.io/glowbar/) · [English](README.md) · [安装](#安装)
+
+![MIT](https://img.shields.io/badge/license-MIT-d97757) ![Claude Code 2.1.331+](https://img.shields.io/badge/Claude%20Code-2.1.331%2B-d97757) ![不联网](https://img.shields.io/badge/network-none-5fbf7f)
+
+<img src="assets/og.png" width="760" alt="Glowbar：Claude Code 输入框上方的两条用量条和用量卡片">
+
+</div>
+
+## 功能
+
+- **两条细线，零干扰。** 5 小时周期贴着输入框上沿，每周周期在它上方。不占额外的一行，不遮挡对话，两端柔和收细，融入输入框的圆角。
+- **跟随你的主题。** 默认使用 Claude Code 自己的主题色，浅色、深色和自定义主题都自动适配；也可以固定为橙、蓝或单色。
+- **撞墙之前就提醒。** 用到 60% 变成主题的警告色，85% 变成错误色并加粗。
+- **悬停、点击、固定。** 悬停用量条弹出卡片，显示已用百分比和重置时间；点击可以固定卡片，方便规划下一条提问；卡片上的 ⚙ 打开设置。
+- **好读的重置时间。** 一天内显示"29 分钟后重置"，更久显示"12/3 周四 23:00 重置"，按本地时间。中英文跟随系统。
+- **会留意你的吉祥物。** 可选螃蟹、萤火虫或机器人。闲着时呼吸、眨眼、挥手；Claude 工作时夹钳子、扇翅膀或转眼睛；回复完成时欢呼；额度快用完会冒汗；安静五分钟就打瞌睡。萤火虫的尾巴和机器人的天线灯会显示 5 小时额度状态。系统开启"减少动态效果"或窗口不在前台时，动画会暂停。
+- **设置就在手边。** 点吉祥物或输入 `/glowbar`。
+
+## 安装
+
+需要 **Claude 桌面版**，内置 Claude Code **2.1.331 或更新**。用量条显示在 Code 标签页的本地会话里。
+
+```bash
+claude plugin marketplace add LucasYanzy/glowbar
+```
+
+```bash
+claude plugin install glowbar@glowbar
+```
+
+然后开一个新的 Code 会话。Claude 报告额度后（通常是第一条回复之后），用量条就会出现。
+
+更新：`claude plugin update glowbar@glowbar`；卸载：`claude plugin uninstall glowbar@glowbar`。
+
+## 设置
+
+点吉祥物、用量卡片上的 ⚙，或输入 `/glowbar`。改动立即生效，并会保存下来。
+
+| 设置 | 选项 |
+| --- | --- |
+| 吉祥物 | 螃蟹 · 萤火虫 · 机器人 · 隐藏 |
+| 大小 | 小 · 中 · 大 |
+| 动作 | 开 · 关 |
+| 配色 | 自动（跟随主题）· 橙 · 蓝 · 单色 |
+| 用量条 | 细 · 中 · 粗 |
+| 两端留白 | 用量条两端离输入框圆角的距离 |
+| 语言 | 跟随系统 · 中文 · English |
+
+## Codex
+
+Glowbar 也能装成 Codex 插件，提供显示 5 小时和每周用量的双环面板，跟随浅色/深色模式。
+
+```bash
+git clone https://github.com/LucasYanzy/glowbar.git && codex plugin marketplace add "$PWD/glowbar"
+```
+
+然后在 Codex 的 Plugins 里安装 **Glowbar**，在对话里说"打开 Glowbar"。
+
+Codex 的插件接口暂时不能在输入框里绘制。如果你在用 [Codex Script Loader](https://github.com/JHees/codex-script-loader)，[实验脚本](experimental/codex-script-loader/) 会沿 Codex 输入框画出蓝色用量条和小机器人，并跟随 Codex 自己的主题设置。
+
+## 隐私
+
+- **不联网。** Glowbar 不发出任何请求。Claude 额度来自你自己的 Claude Code 会话；Codex 额度来自本机的 Codex App Server。
+- **无需账号，不用密钥。**
+- **一个很小的本地缓存**，在 `~/Library/Application Support/Glowbar`，让新会话一打开就能显示数字。
+
+## 工作原理
+
+Claude Code 会把额度报告给每个会话。Glowbar 是一个 Claude Code 插件，通过插件接口（`session.measure`）读取额度，并在输入框旁边的区域（`BesidePrompt`）绘制。吉祥物是用同一套接口绘制的像素小精灵。插件还自带一个 MCP 服务，可以用"显示我的用量"查询同样的数字，在终端里也能用。
+
+## 开发
+
+```bash
+./build-plugin.sh                             # 生成 dist/Glowbar.mcpb（Claude 桌面版用量卡片）
+node --test plugin-tests/*.cjs                # MCP 服务测试
+claude plugin validate plugin
+CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1 claude plugin test plugin
+python3 scripts/make-art.py                   # 重新绘制图标和预览图
+python3 -m http.server -d docs 4173           # 官网，打开 http://localhost:4173
+```
+
+## 许可
+
+MIT。Glowbar 是独立项目，与 Anthropic、OpenAI 无关联。
