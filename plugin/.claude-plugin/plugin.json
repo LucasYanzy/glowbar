@@ -3,15 +3,15 @@
   "author": {
     "name": "Glowbar"
   },
-  "version": "2.8.0",
+  "version": "2.9.0",
   "description": "Claude 5h and weekly usage bars above the Claude Code composer · 输入框上方的 5 小时与每周用量条",
   "mcpServers": "./.claude-mcp.json",
   "types": "./types/index.d.ts",
   "userConfig": {
     "mascot": {
       "type": "string",
-      "title": "Firefly size · 萤火虫大小",
-      "description": "Starting value; change it later by clicking the firefly or running /glowbar. 初始值，之后点击萤火虫或运行 /glowbar 修改。",
+      "title": "Mascot size · 吉祥物大小",
+      "description": "Starting value; change the mascot, its size, bars and language later by clicking the mascot or running /glowbar. 初始值，之后点击吉祥物或运行 /glowbar 修改吉祥物、大小、用量条和语言。",
       "options": [
         "Off",
         "Small",
@@ -22,7 +22,7 @@
     },
     "motion": {
       "type": "boolean",
-      "title": "Firefly motion · 萤火虫动作",
+      "title": "Mascot motion · 吉祥物动作",
       "description": "Reacts to typing, sending, finishing and hover. 对输入、发送、完成和悬停作出反应。",
       "default": true
     },

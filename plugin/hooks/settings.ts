@@ -2,14 +2,23 @@
 // so they survive restarts and reloads; userConfig only seeds the first values.
 
 export type Language = 'auto' | 'zh' | 'en';
+import type { MascotKind } from './mascot-types';
+
 export type Settings = {
-  mascot: boolean;
+  mascot: MascotKind | 'none';
   size: 'small' | 'medium' | 'large';
   motion: boolean;
+  bar: 'thin' | 'medium' | 'thick';
+  inset: 'small' | 'medium' | 'large';
   language: Language;
 };
 
 export const sizes = { small: 0.78, medium: 1, large: 1.22 } as const;
+// Bar height in rows; the bar thickens a little more past 85%.
+export const thickness = { thin: 0.065, medium: 0.09, thick: 0.13 } as const;
+// Columns left free at each end of the bars, where the composer's corner curves.
+export const insets = { small: 1.2, medium: 1.95, large: 2.8 } as const;
+const mascots = ['crab', 'firefly', 'bot', 'none'] as const;
 
 // userConfig used Chinese option values before 2.8; read both spellings.
 const legacySize: Record<string, Settings['size'] | 'off'> = {
@@ -17,17 +26,30 @@ const legacySize: Record<string, Settings['size'] | 'off'> = {
   Off: 'off', Small: 'small', Medium: 'medium', Large: 'large',
 };
 
+function nearestInset(value: unknown): Settings['inset'] {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 'medium';
+  return value < 1.6 ? 'small' : value > 2.4 ? 'large' : 'medium';
+}
+
 export function seed(options: Record<string, unknown>): Settings {
   const size = legacySize[String(options.mascot ?? '')] ?? 'medium';
   const language = options.language === 'English' ? 'en' : options.language === '中文' ? 'zh' : 'auto';
-  return { mascot: size !== 'off', size: size === 'off' ? 'medium' : size, motion: options.motion !== false, language };
+  return {
+    mascot: size === 'off' ? 'none' : 'crab', size: size === 'off' ? 'medium' : size,
+    motion: options.motion !== false, bar: 'medium', inset: nearestInset(options.edgeInset), language,
+  };
 }
 
 export function restore(stored: unknown, fallback: Settings): Settings {
   if (!stored || typeof stored !== 'object') return fallback;
-  const value = stored as Partial<Settings>;
+  const value = stored as Partial<Omit<Settings, 'mascot'>> & { mascot?: unknown };
+  // 2.8.0 stored the mascot as a boolean.
+  const mascot = value.mascot === true ? 'crab' : value.mascot === false ? 'none'
+    : mascots.includes(value.mascot as Settings['mascot']) ? value.mascot as Settings['mascot'] : fallback.mascot;
   return {
-    mascot: typeof value.mascot === 'boolean' ? value.mascot : fallback.mascot,
+    mascot,
+    bar: value.bar && value.bar in thickness ? value.bar : fallback.bar,
+    inset: value.inset && value.inset in insets ? value.inset : fallback.inset,
     size: value.size && value.size in sizes ? value.size : fallback.size,
     motion: typeof value.motion === 'boolean' ? value.motion : fallback.motion,
     language: value.language === 'zh' || value.language === 'en' || value.language === 'auto' ? value.language : fallback.language,
@@ -56,16 +78,19 @@ export const strings = {
     locale: 'zh-CN',
     settings: '设置',
     close: '关闭',
-    mascot: '萤火虫',
-    show: '显示',
-    hide: '隐藏',
+    mascot: '吉祥物',
+    crab: '螃蟹', firefly: '萤火虫', bot: '机器人', none: '隐藏',
+    bar: '用量条',
+    thin: '细', thick: '粗',
+    inset: '两端留白',
+    less: '少', more: '多',
     size: '大小',
     small: '小', medium: '中', large: '大',
     motion: '动作',
     on: '开', off: '关',
     language: '语言',
     auto: '跟随系统',
-    hint: '点击萤火虫打开设置',
+    hint: '点击吉祥物打开设置',
   },
   en: {
     used: (percent: number) => `${percent}% used`,
@@ -79,16 +104,19 @@ export const strings = {
     locale: 'en-US',
     settings: 'Settings',
     close: 'Close',
-    mascot: 'Firefly',
-    show: 'Show',
-    hide: 'Hide',
+    mascot: 'Mascot',
+    crab: 'Crab', firefly: 'Firefly', bot: 'Robot', none: 'Hide',
+    bar: 'Bars',
+    thin: 'Thin', thick: 'Thick',
+    inset: 'Ends',
+    less: 'Less', more: 'More',
     size: 'Size',
-    small: 'S', medium: 'M', large: 'L',
+    small: 'Small', medium: 'Medium', large: 'Large',
     motion: 'Motion',
     on: 'On', off: 'Off',
     language: 'Language',
     auto: 'System',
-    hint: 'Click the firefly for settings',
+    hint: 'Click the mascot for settings',
   },
 } as const;
 

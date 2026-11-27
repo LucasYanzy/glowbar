@@ -12,8 +12,15 @@ const abovePrompt = {
   props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10,
     bodyColumns: 88, scroll: { offset: 0, bodyRows: 10 }, view: {} },
 } as const;
-const isTrack = (box: { props: { anchor?: unknown; backgroundColor?: unknown } }) =>
-  box.props.anchor === 'above' && typeof box.props.backgroundColor === 'string';
+type Drawn = { props: Record<string, unknown> };
+// Each bar is a container keyed bar-5h / bar-1w holding tapered fill and track segments.
+const bar = (boxes: Drawn[], label: string) => boxes.find(box => box.props.key === `bar-${label}`)?.props;
+const parts = (boxes: Drawn[], label: string, kind: 'fill' | 'track') =>
+  boxes.filter(box => String(box.props.key ?? '').startsWith(`${label}-${kind}-`));
+const fillWidth = (boxes: Drawn[], label: string) =>
+  Number(parts(boxes, label, 'fill').reduce((sum, box) => sum + Number(box.props.width), 0).toFixed(2));
+const fillColor = (boxes: Drawn[], label: string) => parts(boxes, label, 'fill')[0]?.props.backgroundColor;
+const trackColor = (boxes: Drawn[], label: string) => parts(boxes, label, 'track')[0]?.props.backgroundColor;
 
 // The hover text is checked in Chinese; the language setting pins it whatever the test machine's locale.
 test('the desktop adds two independently expiring fills at the composer edge', {
@@ -39,9 +46,8 @@ test('the desktop adds two independently expiring fills at the composer edge', {
   const ui = await $.ui.mount(prompt);
   await clock.advance(2);
   const waiting = await ui.findAll({ type: 'Box' });
-  expect(waiting.filter(isTrack).map(box => box.props.backgroundColor))
-    .toEqual(['#6a625c', '#6a625c']);
-  expect(waiting.filter(box => box.props.left === 0)).toHaveLength(0);
+  expect([trackColor(waiting, '5h'), trackColor(waiting, '1w')]).toEqual(['#6a625c', '#6a625c']);
+  expect([fillWidth(waiting, '5h'), fillWidth(waiting, '1w')]).toEqual([0, 0]);
 
   await $.session.measure({ context: { window: 50 }, changed: ['rateLimits'], rateLimits: [
     { kind: 'five_hour', percentUsed: 41, resetsAt: later },
@@ -52,15 +58,16 @@ test('the desktop adds two independently expiring fills at the composer edge', {
   const boxes = await ui.findAll({ type: 'Box' });
   const cell = boxes.find(box => box.props.width === 0 && box.props.height === 0);
   expect(Boolean(cell)).toBe(true);
-  const tracks = boxes.filter(isTrack);
-  expect(tracks.map(box => [box.props.bottom, box.props.right, box.props.width, box.props.height]))
+  expect(['5h', '1w'].map(label => bar(boxes, label)).map(box => [box?.bottom, box?.right, box?.width, box?.height]))
     .toEqual([[-0.025, 2.8, 82.1, 0.09], [0.13, 2.8, 82.1, 0.12]]);
+  // The ends taper: the outermost segment is a third of the bar's height.
+  const outer = parts(boxes, '5h', 'fill')[0]?.props;
+  expect(Number(outer?.height).toFixed(4)).toBe((0.09 * 0.35).toFixed(4));
   expect((await ui.find({ key: 'mascot' }))?.props).toMatchObject({
-    width: 2.48, height: 1.08, props: { pose: 'idle', scale: 1, motion: true, level: 'ok' },
+    width: 2.48, height: 1.08, module: expect.stringContaining('crab'), props: { pose: 'idle', scale: 1, motion: true },
   });
-  const fills = boxes.filter(box => box.props.left === 0);
-  expect(fills.map(box => [box.props.backgroundColor, Number(box.props.width).toFixed(2)]))
-    .toEqual([['#dd895a', '33.66'], ['#efb581', '74.71']]);
+  expect([[fillColor(boxes, '5h'), fillWidth(boxes, '5h')], [fillColor(boxes, '1w'), fillWidth(boxes, '1w')]])
+    .toEqual([['#dd895a', 33.66], ['#efb581', 74.71]]);
   await ui.pointer({ type: 'enter', x: 1, y: 0, in: 'usage-hover' });
   await clock.advance(120);
   expect(await ui.find({ key: 'usage-details' })).toBeUndefined();
@@ -71,11 +78,13 @@ test('the desktop adds two independently expiring fills at the composer edge', {
   // Beyond a day the local reset moment reads better than a long countdown.
   expect(await ui.find({ type: 'Text', text: /^\d+\/\d+ 周. \d\d:\d\d 重置$/ })).toBeDefined();
   // Both windows stack as one compact row each.
+  // It slides up into place over a few frames.
+  await clock.advance(200);
   expect((await ui.find({ key: 'usage-details' }))?.props).toMatchObject({
-    flexDirection: 'column', width: 50, height: 2.5,
+    flexDirection: 'column', width: 50, height: 2.5, bottom: 0.38 - 0.025 + 1.08, borderColor: '#533d31',
   });
   await ui.pointer({ type: 'leave', x: 1, y: 0, in: 'usage-hover' });
-  await clock.advance(120);
+  await clock.advance(250);
   expect(await ui.find({ key: 'usage-details' })).toBeUndefined();
   const band = await $.ui.mount(abovePrompt);
   expect(await band.findAll({ type: 'Box' })).toHaveLength(0);
@@ -93,28 +102,25 @@ test('the desktop adds two independently expiring fills at the composer edge', {
     ] });
     await clock.advance(1);
     const decoration = await ui.findAll({ type: 'Box' });
-    expect(decoration.some(box => box.props.left === 0 && box.props.backgroundColor === color)).toBe(true);
+    expect(fillColor(decoration, '5h')).toBe(color);
   }
 
   await clock.advance(Date.parse(later) - now);
   const expired = await ui.findAll({ type: 'Box' });
-  expect(expired.filter(isTrack)
-    .map(box => box.props.backgroundColor)).toEqual(['#6a625c', '#473a2f']);
-  expect(expired.filter(box => box.props.left === 0).map(box => box.props.backgroundColor))
-    .toEqual(['#efb581']);
+  expect([trackColor(expired, '5h'), trackColor(expired, '1w')]).toEqual(['#6a625c', '#473a2f']);
+  expect([fillColor(expired, '5h'), fillColor(expired, '1w')]).toEqual([undefined, '#efb581']);
   await ui.pointer({ type: 'enter', x: 1, y: 0, in: 'usage-hover' });
   await clock.advance(240);
   expect(await ui.find({ type: 'Text', text: /^等待新额度$/ })).toBeDefined();
   expect(await ui.find({ type: 'Text', text: /^已用 91%$/ })).toBeDefined();
   await ui.pointer({ type: 'leave', x: 1, y: 0, in: 'usage-hover' });
-  await clock.advance(120);
+  await clock.advance(250);
   const nextWindow = Date.parse(later) / 1000 + 18_000;
   cachedWindows = [{ duration: 300, used: 0, reset: nextWindow }];
   await clock.advance(150_000);
   const afterReset = await ui.findAll({ type: 'Box' });
-  expect(afterReset.filter(isTrack)).toHaveLength(2);
-  expect(afterReset.filter(box => box.props.left === 0).map(box => box.props.backgroundColor))
-    .toEqual(['#efb581']);
+  expect([Boolean(bar(afterReset, '5h')), Boolean(bar(afterReset, '1w'))]).toEqual([true, true]);
+  expect([fillColor(afterReset, '5h'), fillColor(afterReset, '1w')]).toEqual([undefined, '#efb581']);
   await ui.unmount();
 });
 
@@ -129,17 +135,19 @@ test('the user can hide the mascot and adjust both tracks', {
   const ui = await $.ui.mount(prompt);
   expect(await ui.find({ key: 'mascot' })).toBeUndefined();
   expect(await ui.find({ key: 'usage-hover' })).toBeDefined();
-  const tracks = (await ui.findAll({ type: 'Box' })).filter(isTrack);
-  expect(tracks.map(box => [box.props.bottom, box.props.right, box.props.width]))
-    .toEqual([[0.1, 2.85, 82], [0.255, 2.85, 82]]);
+  const boxes = await ui.findAll({ type: 'Box' });
+  // edgeInset 2 seeds the medium end inset (1.95 columns).
+  expect(['5h', '1w'].map(label => bar(boxes, label)).map(box => [box?.bottom, box?.right, box?.width]))
+    .toEqual([[0.1, 2.8, 82.1], [0.255, 2.8, 82.1]]);
   await ui.unmount();
 });
 
-test('clicking the firefly opens settings that persist and apply', {
+test('clicking the mascot opens settings that persist and apply', {
   options: { language: 'English' },
 }, async ($, on) => {
-  mock.clock(on, { now });
-  const stored = new Map<string, unknown>();
+  const clock = mock.clock(on, { now });
+  // 2.8.0 stored the mascot as a boolean; it reads back as the crab.
+  const stored = new Map<string, unknown>([['settings', { mascot: true, size: 'medium' }]]);
   on('store.get', (_host, e) => ({ value: stored.get(e.key) }));
   on('store.set', (_host, e) => { stored.set(e.key, e.value); return { value: undefined }; });
   on('session.start', (_host, e) => ({ cwd: e.cwd }));
@@ -147,31 +155,41 @@ test('clicking the firefly opens settings that persist and apply', {
   on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true });
   const ui = await $.ui.mount(prompt);
+  const mascot = async () => (await ui.find({ key: 'mascot' }))?.props;
+  expect(await mascot()).toMatchObject({ module: expect.stringContaining('crab') });
   expect(await ui.find({ key: 'settings' })).toBeUndefined();
   await ui.pointer({ type: 'down', x: 1, y: 0, button: 'left', in: 'mascot' });
   await ui.pointer({ type: 'up', x: 1, y: 0, button: 'left', in: 'mascot' });
+  await clock.advance(200);
   expect(await ui.find({ key: 'settings' })).toBeDefined();
   expect((await ui.find({ key: 'settings-card' }))?.props).toMatchObject({
     props: { title: 'Glowbar · Settings' },
   });
-  // Chips sit at column 10 onward, one row per setting below the title.
+  // Chips start at column 10; rows sit every 1.25 lines below the title.
   const click = async (x: number, y: number) => {
     await ui.pointer({ type: 'down', x, y, button: 'left', in: 'settings-card' });
     await ui.pointer({ type: 'up', x, y, button: 'left', in: 'settings-card' });
   };
-  // Size row (y 2.6–3.6): S at 10–12, M at 14–16, L at 18–20.
-  await click(19, 3);
-  expect(stored.get('settings')).toMatchObject({ size: 'large', mascot: true });
-  expect((await ui.find({ key: 'mascot' }))?.props).toMatchObject({ props: { scale: 1.22 } });
-
-  // Mascot row (y 1.3): Show at 10–15, Hide at 17–22.
-  await click(18, 1);
-  expect(await ui.find({ key: 'mascot' })).toBeUndefined();
-  // Language row (y 5.2): System 10–17, 中文 19–24.
-  await click(20, 5);
+  // Size row (2.5–3.5): Small 10–17, Medium 18–26, Large 27–34.
+  await click(30, 2);
+  expect(stored.get('settings')).toMatchObject({ size: 'large', mascot: 'crab' });
+  expect(await mascot()).toMatchObject({ props: { scale: 1.22 } });
+  // Mascot row (1.25–2.25): Crab 10–16, Firefly 17–26, Robot 27–34, Hide 35–41.
+  await click(20, 1);
+  expect(await mascot()).toMatchObject({ module: expect.stringContaining('firefly') });
+  await click(30, 1);
+  expect(await mascot()).toMatchObject({ module: expect.stringContaining('bot') });
+  // Bars row (5–6): Thin 10–16, Medium 17–25, Thick 26–33.
+  await click(28, 5);
+  expect(bar(await ui.findAll({ type: 'Box' }), '5h')).toMatchObject({ height: 0.13 });
+  await click(37, 1);
+  expect(await mascot()).toBeUndefined();
+  // Language row (7.5–8.5): System 10–18, 中文 19–25.
+  await click(21, 7);
   expect((await ui.find({ key: 'settings-card' }))?.props).toMatchObject({ props: { title: 'Glowbar · 设置' } });
-  // ✕ at the title row's right end.
-  await click(41, 0);
+  // ✕ at the title row's right end; the card slides away.
+  await click(40, 0);
+  await clock.advance(200);
   expect(await ui.find({ key: 'settings' })).toBeUndefined();
   await ui.unmount();
 });

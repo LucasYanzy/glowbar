@@ -1,8 +1,6 @@
 import type { ClientModule } from 'claude-code';
 
-export type MascotPose = 'idle' | 'typing' | 'send' | 'working' | 'done';
-// How much of the 5-hour window is left decides how brightly the tail glows.
-export type GlowLevel = 'ok' | 'low' | 'critical' | 'unknown';
+import type { GlowLevel, MascotPose } from './mascot-types';
 type MascotProps = { pose: MascotPose; scale: number; motion: boolean; level: GlowLevel };
 
 const glow: Record<GlowLevel, { core: string; halo?: string }> = {

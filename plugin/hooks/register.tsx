@@ -2,8 +2,8 @@ import { atom, read, update } from 'claude-code';
 import type { EngineInterface, Register, SessionRateLimit, Timer } from 'claude-code';
 import { claudeWindows, composerWindows, describeQuota, toStatusLine, waiting, windowUsage } from './quota';
 import type { Display, Provider, Quota } from './quota';
-import type { GlowLevel, MascotPose } from './mascot';
-import { resolveLanguage, restore, seed, sizes, strings } from './settings';
+import type { GlowLevel, MascotPose } from './mascot-types';
+import { insets, resolveLanguage, restore, seed, sizes, strings, thickness } from './settings';
 import type { Settings } from './settings';
 import type { SettingsRow } from './settings-card';
 
@@ -34,13 +34,18 @@ type Session = {
   settingsOpen?: boolean;
   hoverTimer?: Timer;
   hovering?: boolean;
+  // 0 hidden, 1–3 the frames of a card sliding in or out.
+  cardStep: number;
+  cardTimer?: Timer;
 };
 
 // What a chip on the settings card sets.
 const patches: Record<string, Partial<Settings>> = {
-  'mascot:show': { mascot: true }, 'mascot:hide': { mascot: false },
-  'size:small': { size: 'small', mascot: true }, 'size:medium': { size: 'medium', mascot: true },
-  'size:large': { size: 'large', mascot: true },
+  'mascot:crab': { mascot: 'crab' }, 'mascot:firefly': { mascot: 'firefly' },
+  'mascot:bot': { mascot: 'bot' }, 'mascot:none': { mascot: 'none' },
+  'size:small': { size: 'small' }, 'size:medium': { size: 'medium' }, 'size:large': { size: 'large' },
+  'bar:thin': { bar: 'thin' }, 'bar:medium': { bar: 'medium' }, 'bar:thick': { bar: 'thick' },
+  'inset:small': { inset: 'small' }, 'inset:medium': { inset: 'medium' }, 'inset:large': { inset: 'large' },
   'motion:on': { motion: true }, 'motion:off': { motion: false },
   'language:auto': { language: 'auto' }, 'language:zh': { language: 'zh' }, 'language:en': { language: 'en' },
 };
@@ -52,7 +57,35 @@ async function change($: EngineInterface, session: Session, patch: Partial<Setti
 }
 
 function animates(session: Session) {
-  return session.settings.mascot && session.settings.motion;
+  return session.settings.mascot !== 'none' && session.settings.motion;
+}
+
+// Slide a card in (or out) over three short frames instead of popping it.
+function slide($: EngineInterface, session: Session, show: boolean) {
+  session.cardTimer?.cancel();
+  const target = show ? 3 : 0;
+  const step = () => {
+    if (session.cardStep === target) {
+      session.cardTimer = undefined;
+      return;
+    }
+    session.cardStep += show ? 1 : -1;
+    $.ui.invalidate('ui.render');
+    session.cardTimer = $.clock.after(40, step);
+  };
+  step();
+}
+
+type Segment = { left: number; width: number; scale: number };
+
+// A bar's body plus tapered caps, so its ends thin out toward the composer's
+// rounded corners instead of stopping square.
+function segments(width: number): Segment[] {
+  const cap = Math.min(1.2, width / 6) / 3;
+  const taper = [0.35, 0.6, 0.85];
+  const left = taper.map((scale, i) => ({ left: i * cap, width: cap, scale }));
+  const right = [...taper].reverse().map((scale, i) => ({ left: width - (3 - i) * cap, width: cap, scale }));
+  return [...left, { left: 3 * cap, width: width - 6 * cap, scale: 1 }, ...right];
 }
 
 function react($: EngineInterface, session: Session, pose: MascotPose, duration: number) {
@@ -149,9 +182,8 @@ async function start($: EngineInterface, session: Session) {
 
 export const register: Register = (on, options) => {
   const edgeOffset = bounded(options.edgeOffset, -0.025, -0.05, 0.25);
-  const inset = bounded(options.edgeInset, 1.95, 0.75, 3.5);
   const session: Session = {
-    active: false, starting: false, closed: false, pending: false, settings: seed(options),
+    active: false, starting: false, closed: false, pending: false, settings: seed(options), cardStep: 0,
   };
 
   on('session.start', async ($, e, next) => {
@@ -195,13 +227,14 @@ export const register: Register = (on, options) => {
     session.clockTimer?.cancel();
     session.poseTimer?.cancel();
     session.hoverTimer?.cancel();
+    session.cardTimer?.cancel();
     return next(e);
   });
 
   on('command.run', { command: 'glowbar' }, async ($, e, next) => {
     session.settingsOpen = true;
     session.hovering = false;
-    $.ui.invalidate('ui.render');
+    slide($, session, true);
     return { text: resolveLanguage(session.settings.language) === 'zh'
       ? '已打开 Glowbar 设置（输入框右上角）。' : 'Opened Glowbar settings above the prompt.' };
   });
@@ -216,7 +249,7 @@ export const register: Register = (on, options) => {
     if (session.active && e.surface === 'desktop' && e.data === 'glowbar:settings') {
       session.settingsOpen = !session.settingsOpen;
       session.hovering = false;
-      $.ui.invalidate('ui.render');
+      slide($, session, session.settingsOpen);
       return {};
     }
     const entered = e.data === 'glowbar:enter';
@@ -229,7 +262,7 @@ export const register: Register = (on, options) => {
     session.hoverTimer = $.clock.after(entered ? 220 : 100, () => {
       session.hoverTimer = undefined;
       session.hovering = entered;
-      $.ui.invalidate('ui.render');
+      if (!session.settingsOpen) slide($, session, entered);
     });
     return {};
   });
@@ -239,6 +272,7 @@ export const register: Register = (on, options) => {
     const { maxColumns, floatColumns, floatRows } = e.props;
     // The desktop masks out the composer rectangle below its top edge.
     // The zero-width cell starts in the gutter, just beyond the card.
+    const inset = insets[session.settings.inset];
     const right = inset + 0.85;
     const width = Math.min(99, floatColumns - 2 * maxColumns) - 2 * inset;
     if (floatRows < 1 || width < 8) return next(e);
@@ -256,43 +290,51 @@ export const register: Register = (on, options) => {
     const { Box, Client, Text } = $.ui.resolve(e);
     const { settings } = session;
     const t = strings[resolveLanguage(settings.language)];
-    const scale = settings.mascot ? sizes[settings.size] : 0;
+    const scale = settings.mascot !== 'none' ? sizes[settings.size] : 0;
     const motion = animates(session);
     const pose: MascotPose = motion ? session.pose ?? (e.props.isWorking ? 'working' : 'idle') : 'idle';
     const level: GlowLevel = short === null ? 'unknown' : short >= 85 ? 'critical' : short >= 60 ? 'low' : 'ok';
+    const barHeight = thickness[settings.bar];
     const bars = [
       { duration: 300, label: '5h', used: short, bottom: 0, track: '#50392e', colors: ['#dd895a', '#ed9a6a', '#ffab75'] },
-      { duration: 10080, label: '1w', used: weekly, bottom: 0.155, track: '#473a2f', colors: ['#bb8b63', '#dba374', '#efb581'] },
+      { duration: 10080, label: '1w', used: weekly, bottom: barHeight + 0.065, track: '#473a2f', colors: ['#bb8b63', '#dba374', '#efb581'] },
     ];
     const hoverBottom = Math.max(0, edgeOffset);
     const tooltipBottom = Math.max(0.48, 0.38 + edgeOffset + 1.08 * scale);
+    // While a card slides in it rises the last third of a row into place.
+    const rise = (3 - session.cardStep) * 0.12;
+    const cardBorder = ['#2b2420', '#3a2d26', '#46352c', '#533d31'][session.cardStep];
     // Two one-line rows. The desktop draws the border outside these cells, so the
     // height is just the rows plus padding. CJK text is two columns per glyph:
-    // label 3 + meter 10 + usage 10 + gap 2 + reset up to 21 + padding 2 = 48.
+    // label 3 + meter 10 + usage 9 + gap 2 + reset up to 21 + padding 2 = 47.
+    // Narrower composers keep the card with a shorter meter and truncate the reset.
     const tooltipHeight = 2.5;
     const tooltipWidth = Math.min(50, width);
-    const meter = 10;
-    const canShowDetails = tooltipWidth >= 50 && floatRows >= tooltipBottom + tooltipHeight;
-    const settingsPitch = 1.3;
+    const meter = tooltipWidth >= 44 ? 10 : 6;
+    const canShowDetails = tooltipWidth >= 30 && floatRows >= tooltipBottom + tooltipHeight;
+    const settingsPitch = 1.25;
     const settingsWidth = Math.min(44, width);
-    const settingsHeight = 5 * settingsPitch + 0.4;
     const rows: SettingsRow[] = [
-      { id: 'mascot', title: t.mascot, choices: [
-        { label: t.show, value: 'show', active: settings.mascot },
-        { label: t.hide, value: 'hide', active: !settings.mascot },
-      ] },
+      { id: 'mascot', title: t.mascot, choices: (['crab', 'firefly', 'bot', 'none'] as const).map(kind => (
+        { label: t[kind], value: kind, active: settings.mascot === kind })) },
       { id: 'size', title: t.size, choices: (['small', 'medium', 'large'] as const).map(size => (
         { label: t[size], value: size, active: settings.size === size })) },
       { id: 'motion', title: t.motion, choices: [
         { label: t.on, value: 'on', active: settings.motion },
         { label: t.off, value: 'off', active: !settings.motion },
       ] },
+      { id: 'bar', title: t.bar, choices: ([['thin', t.thin], ['medium', t.medium], ['thick', t.thick]] as const).map(
+        ([value, label]) => ({ label, value, active: settings.bar === value })) },
+      { id: 'inset', title: t.inset, choices: ([['small', t.less], ['medium', t.medium], ['large', t.more]] as const).map(
+        ([value, label]) => ({ label, value, active: settings.inset === value })) },
       { id: 'language', title: t.language, choices: [
         { label: t.auto, value: 'auto', active: settings.language === 'auto' },
         { label: '中文', value: 'zh', active: settings.language === 'zh' },
         { label: 'English', value: 'en', active: settings.language === 'en' },
       ] },
     ];
+    const settingsHeight = (rows.length + 1) * settingsPitch + 0.4;
+    const cardShown = session.cardStep > 0;
 
     return (
       <Box width={0} height={0}>
@@ -300,14 +342,22 @@ export const register: Register = (on, options) => {
           const percent = used ?? 0;
           const filled = width * percent / 100;
           const color = colors[percent >= 85 ? 2 : percent >= 60 ? 1 : 0];
-          const height = percent >= 85 ? 0.12 : 0.09;
+          const height = percent >= 85 ? barHeight + 0.03 : barHeight;
+          const empty = used === null ? '#6a625c' : track;
           return (
-            <Box key={label} position="absolute" anchor="above" bottom={bottom + edgeOffset} right={right}
-              width={width} height={height} padding={0} backgroundColor={used === null ? '#6a625c' : track}>
-              {filled > 0 && (
-                <Box position="absolute" top={0} left={0} width={filled} height={height}
-                  padding={0} backgroundColor={color} />
-              )}
+            <Box key={`bar-${label}`} position="absolute" anchor="above" bottom={bottom + edgeOffset}
+              right={right} width={width} height={height} padding={0}>
+              {segments(width).flatMap(({ left, width: span, scale: taper }, index) => {
+                const thick = height * taper;
+                const top = (height - thick) / 2;
+                const lit = Math.max(0, Math.min(span, filled - left));
+                return [
+                  ...(lit > 0 ? [<Box key={`${label}-fill-${index}`} position="absolute" top={top} left={left} width={lit}
+                    height={thick} padding={0} backgroundColor={color} />] : []),
+                  ...(lit < span ? [<Box key={`${label}-track-${index}`} position="absolute" top={top} left={left + lit}
+                    width={span - lit} height={thick} padding={0} backgroundColor={empty} />] : []),
+                ];
+              })}
             </Box>
           );
         })}
@@ -321,14 +371,18 @@ export const register: Register = (on, options) => {
         {scale > 0 && (
           <Box key="mascot-zone" position="absolute" anchor="above" bottom={0.30 + edgeOffset}
             right={right} width={2.48 * scale} height={1.08 * scale} padding={0}>
-            <Client key="mascot" module="./mascot.ts" width={2.48 * scale} height={1.08 * scale}
-              props={{ pose, scale, motion, level }} />
+            {settings.mascot === 'crab' && <Client key="mascot" module="./crab.ts" width={2.48 * scale}
+              height={1.08 * scale} props={{ pose, scale, motion }} />}
+            {settings.mascot === 'firefly' && <Client key="mascot" module="./firefly.ts" width={2.48 * scale}
+              height={1.08 * scale} props={{ pose, scale, motion, level }} />}
+            {settings.mascot === 'bot' && <Client key="mascot" module="./bot.ts" width={2.48 * scale}
+              height={1.08 * scale} props={{ pose, scale, motion, level }} />}
           </Box>
         )}
-        {session.hovering && !session.settingsOpen && canShowDetails && (
-          <Box key="usage-details" position="absolute" anchor="above" bottom={tooltipBottom}
+        {cardShown && !session.settingsOpen && canShowDetails && (
+          <Box key="usage-details" position="absolute" anchor="above" bottom={tooltipBottom - rise}
             right={right} width={tooltipWidth} height={tooltipHeight} backgroundColor="#25211f"
-            borderStyle="round" borderColor="#533d31" paddingX={1} paddingY={0.15}
+            borderStyle="round" borderColor={cardBorder} paddingX={1} paddingY={0.15}
             flexDirection="column">
             {bars.map(({ duration, label, used, track, colors }) => {
               const quota = data.claude.windows.find(window => window.duration === duration);
@@ -348,7 +402,7 @@ export const register: Register = (on, options) => {
                         padding={0} backgroundColor={color} />
                     )}
                   </Box>
-                  <Box width={10} flexShrink={0} justifyContent="flex-end">
+                  <Box width={9} flexShrink={0} justifyContent="flex-end">
                     <Text color={used === null ? '#8a7f77' : colors[2]}>{details.usage}</Text>
                   </Box>
                   <Box marginLeft={2} flexGrow={1}>
@@ -359,10 +413,10 @@ export const register: Register = (on, options) => {
             })}
           </Box>
         )}
-        {session.settingsOpen && (
-          <Box key="settings" position="absolute" anchor="above" bottom={tooltipBottom}
+        {session.settingsOpen && cardShown && (
+          <Box key="settings" position="absolute" anchor="above" bottom={tooltipBottom - rise}
             right={right} width={settingsWidth} height={settingsHeight} backgroundColor="#25211f"
-            borderStyle="round" borderColor="#533d31" paddingX={1} paddingY={0.2}>
+            borderStyle="round" borderColor={cardBorder} paddingX={1} paddingY={0.2}>
             <Client key="settings-card" module="./settings-card.ts" width={settingsWidth - 2}
               height={settingsHeight - 0.4}
               props={{ title: `Glowbar · ${t.settings}`, rows, pitch: settingsPitch, width: settingsWidth - 2 }} />
