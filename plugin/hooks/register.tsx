@@ -297,6 +297,23 @@ export const register: Register = (on, options) => {
       ? '已打开 Glowbar 设置（输入框右上角）。' : 'Opened Glowbar settings above the prompt.' };
   });
 
+  // A row in the desktop app's right-click menu, wherever the person right-clicks.
+  on('ui.render', { component: 'ContextMenu' }, async ($, e, next) => {
+    if (!session.active) return next(e);
+    const { Button, Text } = $.ui.resolve(e);
+    const zh = resolveLanguage(session.settings.language) === 'zh';
+    return (
+      <Button key="glowbar-settings" onPress={() => {
+        session.settingsOpen = true;
+        session.hovering = false;
+        session.pinned = false;
+        slide($, session, true);
+      }}>
+        {zh ? 'Glowbar 设置' : 'Glowbar settings'} <Text dimColor>{zh ? '吉祥物、配色、用量条' : 'Mascot, colors, bars'}</Text>
+      </Button>
+    );
+  });
+
   on('ui.message', async ($, e, next) => {
     const patch = typeof e.data === 'string' && e.data.startsWith('glowbar:set:')
       ? patches[e.data.slice('glowbar:set:'.length)] : undefined;
@@ -323,7 +340,8 @@ export const register: Register = (on, options) => {
     session.hoverTimer?.cancel();
     session.hoverTimer = undefined;
     if (Boolean(session.hovering) === entered) return {};
-    session.hoverTimer = $.clock.after(entered ? 220 : 100, () => {
+    // Leaving waits a little, so the pointer can travel from the bars onto the card.
+    session.hoverTimer = $.clock.after(entered ? 200 : 450, () => {
       session.hoverTimer = undefined;
       session.hovering = entered;
       if (!session.settingsOpen && !session.pinned) slide($, session, entered);
@@ -379,9 +397,13 @@ export const register: Register = (on, options) => {
     const cardShown = session.cardStep > 0 || Boolean(demo?.card);
     // Title plus one row per window. CJK text is two columns per glyph:
     // label 3 + meter 10 + usage 9 + gap 2 + reset up to 21 = 45, plus padding.
-    const usageWidth = Math.min(50, width);
+    // The usage card sits just left of the mascot, right on top of the hover
+    // strip, so there is no gap to cross on the way to its ⚙.
+    const usageRight = right + mascotWidth + 0.4;
+    const usageWidth = Math.min(50, width - mascotWidth - 0.4);
     const usageHeight = 3.3;
-    const canShowUsage = usageWidth >= 30 && floatRows >= cardBottom + usageHeight;
+    const usageBottom = hoverBottom + zoneHeight - 0.15;
+    const canShowUsage = usageWidth >= 30 && floatRows >= usageBottom + usageHeight;
     const usageRows: UsageRow[] = bars.map(({ duration, label, used, colors }) => {
       const real = data.claude.windows.find(window => window.duration === duration);
       const quota = demo ? { duration, used: used ?? 0, reset: data.now / 1000 + (duration === 300 ? 2900 : 400_000) } : real;
@@ -458,8 +480,8 @@ export const register: Register = (on, options) => {
           </Box>
         )}
         {cardShown && !session.settingsOpen && canShowUsage && (
-          <Box key="usage-details" position="absolute" anchor="above" bottom={cardBottom - (demo?.card ? 0 : rise)}
-            right={right} width={usageWidth} height={usageHeight} backgroundColor={palette.card}
+          <Box key="usage-details" position="absolute" anchor="above" bottom={usageBottom - (demo?.card ? 0 : rise)}
+            right={usageRight} width={usageWidth} height={usageHeight} backgroundColor={palette.card}
             borderStyle="round" borderColor={demo?.card ? palette.border[3] : cardBorder} paddingX={1} paddingY={0.15}>
             <Client key="usage-card" module="./usage-card.ts" width={usageWidth - 2} height={3}
               props={{ rows: usageRows, palette, width: usageWidth - 2, pinned: Boolean(session.pinned), title: t.usageTitle }} />

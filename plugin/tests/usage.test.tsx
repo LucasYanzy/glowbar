@@ -79,7 +79,8 @@ test('the desktop adds two independently expiring fills at the composer edge', {
   // It slides up into place over a few frames.
   await clock.advance(300);
   expect((await ui.find({ key: 'usage-details' }))?.props).toMatchObject({
-    width: 50, height: 3.3, bottom: 0.38 - 0.025 + 13 * 0.09 * 1.5, borderColor: '#533d31', backgroundColor: '#25211f',
+    width: 50, height: 3.3, bottom: -0.1 + 0.8 - 0.15, right: 2.8 + 24 * 0.155 * 1.5 + 0.4,
+    borderColor: '#533d31', backgroundColor: '#25211f',
   });
   const card = async () => (await ui.find({ key: 'usage-card' }))?.props.props as
     { rows: { usage: string; reset: string; color: string }[]; title: string } | undefined;
@@ -89,14 +90,25 @@ test('the desktop adds two independently expiring fills at the composer edge', {
   // Beyond a day the local reset moment reads better than a long countdown.
   expect((await card())?.rows[1].reset).toMatch(/^\d+\/\d+ 周. \d\d:\d\d 重置$/);
   await ui.pointer({ type: 'leave', x: 1, y: 0, in: 'usage-hover' });
-  await clock.advance(300);
+  await clock.advance(700);
+  expect(await ui.find({ key: 'usage-details' })).toBeUndefined();
+  // On the way from the bars to the card, the card waits for the pointer.
+  await ui.pointer({ type: 'enter', x: 1, y: 0, in: 'usage-hover' });
+  await clock.advance(400);
+  await ui.pointer({ type: 'leave', x: 1, y: 0, in: 'usage-hover' });
+  await clock.advance(250);
+  await ui.pointer({ type: 'enter', x: 1, y: 0, in: 'usage-card' });
+  await clock.advance(600);
+  expect(await ui.find({ key: 'usage-details' })).toBeDefined();
+  await ui.pointer({ type: 'leave', x: 1, y: 0, in: 'usage-card' });
+  await clock.advance(700);
   expect(await ui.find({ key: 'usage-details' })).toBeUndefined();
   // A click pins the card; it stays after the pointer leaves, and a second click unpins it.
   await ui.pointer({ type: 'down', x: 1, y: 0, button: 'left', in: 'usage-hover' });
   await ui.pointer({ type: 'up', x: 1, y: 0, button: 'left', in: 'usage-hover' });
   await clock.advance(300);
   await ui.pointer({ type: 'leave', x: 1, y: 0, in: 'usage-hover' });
-  await clock.advance(300);
+  await clock.advance(700);
   expect(await ui.find({ key: 'usage-details' })).toBeDefined();
   await ui.pointer({ type: 'down', x: 1, y: 0, button: 'left', in: 'usage-hover' });
   await ui.pointer({ type: 'up', x: 1, y: 0, button: 'left', in: 'usage-hover' });
@@ -130,7 +142,7 @@ test('the desktop adds two independently expiring fills at the composer edge', {
   expect((await card())?.rows.map(row => [row.usage, row.reset])[0]).toEqual(['—', '等待新额度']);
   expect((await card())?.rows[1].usage).toBe('已用 91%');
   await ui.pointer({ type: 'leave', x: 1, y: 0, in: 'usage-hover' });
-  await clock.advance(300);
+  await clock.advance(700);
   const nextWindow = Date.parse(later) / 1000 + 18_000;
   cachedWindows = [{ duration: 300, used: 0, reset: nextWindow }];
   await clock.advance(150_000);
@@ -311,6 +323,23 @@ test('a chosen color theme stays in its hue at every usage level', () => {
     expect(Math.max(...all) - Math.min(...all)).toBeLessThan(25);
   }
   expect(palettes.blue.fill.map(hue).every(h => h > 200 && h < 230)).toBe(true);
+});
+
+test('the right-click menu opens Glowbar settings', { options: { language: 'English' } }, async ($, on) => {
+  const clock = mock.clock(on, { now });
+  on('session.start', (_host, e) => ({ cwd: e.cwd }));
+  on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: false } }));
+  on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
+  on('ui.toast', () => ({ value: undefined }));
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true });
+  const ui = await $.ui.mount(prompt);
+  const menu = await $.ui.mount({ plugin: 'glowbar', surface: 'desktop', component: 'ContextMenu', props: {} });
+  expect(await menu.find({ type: 'Text', text: /Mascot, colors, bars/ })).toBeDefined();
+  await $.ui.press({ plugin: 'glowbar', key: 'glowbar-settings' });
+  await clock.advance(200);
+  expect(await ui.find({ key: 'settings' })).toBeDefined();
+  await menu.unmount();
+  await ui.unmount();
 });
 
 test('hosted sessions never draw the composer fill or even start the quota helper', async ($, on) => {
