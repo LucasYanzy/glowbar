@@ -46,7 +46,7 @@ claude plugin install glowbar@glowbar
 
 ## 设置
 
-双击吉祥物、点用量卡片上的 ⚙，或输入 `/glowbar`。改动立即生效，并会保存下来。
+双击吉祥物、在任意位置右键选 **Glowbar 设置**、点用量卡片上的 ⚙，或输入 `/glowbar`。改动立即生效，并会保存下来。
 
 | 设置 | 选项 |
 | --- | --- |
@@ -60,15 +60,32 @@ claude plugin install glowbar@glowbar
 
 ## Codex
 
-在 Codex 上，Glowbar 是蓝色的，吉祥物是机器人。它可以装成 Codex 插件，提供显示 5 小时和每周用量的双环面板，面板跟随浅色/深色模式。
+在 Codex 上，Glowbar 是蓝色的，吉祥物是机器人。请先用 ChatGPT 账号登录 Codex。
 
-```bash
-git clone https://github.com/LucasYanzy/glowbar.git && codex plugin marketplace add "$PWD/glowbar"
-```
+### A · 用量面板（推荐）
 
-然后在 Codex 的 Plugins 里安装 **Glowbar**，在对话里说"打开 Glowbar"。
+1. 把 Glowbar 克隆到一个固定的位置：
+   ```bash
+   git clone https://github.com/LucasYanzy/glowbar.git
+   ```
+2. 在克隆所在的文件夹里，把它登记为本地插件市场：
+   ```bash
+   codex plugin marketplace add "$PWD/glowbar"
+   ```
+3. 打开 Codex → **Plugins**，找到 **Glowbar** 并安装。没看到就重启一下 Codex。
+4. 在新的本地对话里说 **"打开 Glowbar"**，会弹出显示 5 小时和每周用量的双环面板，带重置时间，并跟随系统的浅色/深色模式。
 
-Codex 的插件接口暂时不能在输入框里绘制。如果你在用 [Codex Script Loader](https://github.com/JHees/codex-script-loader)，[实验脚本](experimental/codex-script-loader/) 会沿 Codex 输入框画出蓝色用量条和小机器人，并跟随 Codex 自己的主题设置。
+### B · 输入框用量条（实验）
+
+Codex 的插件接口暂时不能在输入框里绘制，所以这条路要用到 [Codex Script Loader](https://github.com/JHees/codex-script-loader)。
+
+1. 按 Codex Script Loader 自己的说明安装它。
+2. **macOS：** Loader 0.6.4 只认 `Codex.app`，而新版桌面端叫 `ChatGPT.app`。在 Loader 源码目录里打上补丁：
+   ```bash
+   git apply /path/to/glowbar/experimental/codex-script-loader/macos-chatgpt.patch
+   ```
+3. 从[最新版本](https://github.com/LucasYanzy/glowbar/releases/latest)下载 **Glowbar-Codex-Composer.zip**。Windows：在 Codex 设置的 Script-Loader 页面安装这个 ZIP。macOS：解压后用 Loader 的 `install` 命令安装这个文件夹。
+4. 先 ⌘Q 退出 ChatGPT，再通过 Loader 启动。输入框上会出现蓝色用量条和机器人，并跟随 Codex 自己的浅色/深色设置；选项在 设置 → Glowbar。
 
 ## 隐私
 

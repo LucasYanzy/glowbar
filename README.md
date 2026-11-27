@@ -46,7 +46,7 @@ Update with `claude plugin update glowbar@glowbar`; uninstall with `claude plugi
 
 ## Settings
 
-Double-click the mascot, click the ⚙ on the usage card, or run `/glowbar`. Changes apply at once and are kept across sessions.
+Double-click the mascot, right-click anywhere and choose **Glowbar settings**, click the ⚙ on the usage card, or run `/glowbar`. Changes apply at once and are kept across sessions.
 
 | Setting | Choices |
 | --- | --- |
@@ -60,15 +60,32 @@ Double-click the mascot, click the ⚙ on the usage card, or run `/glowbar`. Cha
 
 ## Codex
 
-On Codex, Glowbar is blue and its mascot is the robot. It installs as a Codex plugin with a usage panel showing 5-hour and weekly rings; the panel follows light and dark mode.
+On Codex, Glowbar is blue and its mascot is the robot. Sign in to Codex with your ChatGPT account first.
 
-```bash
-git clone https://github.com/LucasYanzy/glowbar.git && codex plugin marketplace add "$PWD/glowbar"
-```
+### A · Usage panel (recommended)
 
-Then install **Glowbar** from Codex's Plugins and say "open Glowbar" in a chat.
+1. Get Glowbar somewhere you'll keep it:
+   ```bash
+   git clone https://github.com/LucasYanzy/glowbar.git
+   ```
+2. Register it as a local plugin marketplace, from the folder that holds the clone:
+   ```bash
+   codex plugin marketplace add "$PWD/glowbar"
+   ```
+3. Open Codex → **Plugins**, find **Glowbar** and install it. Restart Codex if it isn't listed yet.
+4. In a new local chat, say **"open Glowbar"**. A panel shows 5-hour and weekly rings with reset times, in light or dark to match your system.
 
-Codex's plugin interface has no way yet to draw inside its composer. If you use [Codex Script Loader](https://github.com/JHees/codex-script-loader), the [experimental script](experimental/codex-script-loader/) draws blue bars and a robot along the Codex composer and follows Codex's own theme setting.
+### B · Bars in the composer (experimental)
+
+Codex's plugin interface can't draw inside its composer yet, so this route uses [Codex Script Loader](https://github.com/JHees/codex-script-loader).
+
+1. Install Codex Script Loader by its own guide.
+2. **macOS:** Loader 0.6.4 looks for `Codex.app`, but the desktop app is now `ChatGPT.app`. From the loader's source folder, apply the patch:
+   ```bash
+   git apply /path/to/glowbar/experimental/codex-script-loader/macos-chatgpt.patch
+   ```
+3. Download **Glowbar-Codex-Composer.zip** from the [latest release](https://github.com/LucasYanzy/glowbar/releases/latest). On Windows, install the ZIP from Codex's Script-Loader settings page. On macOS, unzip it and run the loader's `install` command on the folder.
+4. Quit ChatGPT (⌘Q), then start it through the loader. Blue bars and the robot appear along the composer and follow Codex's own light/dark setting; options are under Settings → Glowbar.
 
 ## Privacy
 

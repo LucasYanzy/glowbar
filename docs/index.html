@@ -3,284 +3,334 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Glowbar · Claude usage limits, glowing above the prompt</title>
-<meta name="description" content="Glowbar draws your Claude 5-hour and weekly usage as two thin bars above the Claude Code composer, with a pixel mascot that reacts to what you and Claude do. Free, open source, no network.">
-<meta property="og:title" content="Glowbar · Claude usage limits, glowing above the prompt">
-<meta property="og:description" content="Two thin bars above the composer: 5-hour and weekly usage, reset countdowns, and a pixel mascot. Free and open source.">
-<meta property="og:image" content="assets/og.png">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f1e1d'/%3E%3Crect x='6' y='13' width='20' height='3' rx='1.5' fill='%23d97757'/%3E%3Crect x='6' y='18' width='13' height='2' rx='1' fill='%23e8a17f'/%3E%3C/svg%3E">
+<title>Glowbar · Claude & Codex usage limits, glowing above the prompt</title>
+<meta name="description" content="Glowbar draws your 5-hour and weekly usage as two thin bars above the Claude Code composer, with a pixel mascot that has a life of its own. Codex too. Free, open source, no network.">
+<meta property="og:title" content="Glowbar · Your usage limits, glowing above the prompt">
+<meta property="og:description" content="Two thin bars above the composer: 5-hour and weekly usage, reset times, and a pixel mascot. For Claude Code and Codex. Free and open source.">
+<meta property="og:image" content="https://lucasyanzy.github.io/glowbar/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.png">
 <style>
   :root {
-    --accent: #d97757; --accent-2: #e8a17f; --warn: #d69a2d; --err: #d0473c;
+    --accent: #e0855c; --accent-2: #f2b08c; --blue: #5b8def; --blue-2: #93b8ff;
     --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   }
   [data-theme="dark"] {
-    --bg: #141312; --bg-2: #1b1a18; --panel: #211f1d; --panel-2: #2a2825; --line: #35322e;
-    --text: #f3eee8; --dim: #b9b0a6; --muted: #857c73; --glow: rgba(217,119,87,.28);
-    --s0: #1f1e1d; --s1: #262422; --s2: #302d2a; --s3: #3d3935;
+    --bg: #0f0e0d; --bg-2: #171614; --panel: #1c1a18; --panel-2: #24221f; --line: #2f2c28;
+    --text: #f5f0ea; --dim: #b8aea3; --muted: #80776e; --glow: rgba(224,133,92,.32);
+    --s0: #1b1a18; --s1: #23211e; --s2: #2d2a26; --s3: #3b3732;
   }
   [data-theme="light"] {
-    --bg: #faf9f5; --bg-2: #f3f1ea; --panel: #ffffff; --panel-2: #f5f3ec; --line: #e4e0d6;
-    --text: #1f1d1a; --dim: #5d574f; --muted: #8d867c; --glow: rgba(217,119,87,.20);
-    --s0: #ffffff; --s1: #f7f5ef; --s2: #ece9e1; --s3: #ddd9cf;
+    --bg: #faf8f3; --bg-2: #f2efe7; --panel: #ffffff; --panel-2: #f6f3ec; --line: #e5e0d5;
+    --text: #1d1b18; --dim: #5a544c; --muted: #8b847a; --glow: rgba(224,133,92,.22);
+    --s0: #ffffff; --s1: #f8f6f0; --s2: #ede9e0; --s3: #dcd7cc;
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 var(--font); -webkit-font-smoothing: antialiased; transition: background .3s, color .3s; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 var(--font); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
   a { color: inherit; }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
-  /* Nav */
-  nav { position: sticky; top: 0; z-index: 20; backdrop-filter: saturate(1.4) blur(14px); background: color-mix(in srgb, var(--bg) 78%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
-  nav .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; text-decoration: none; letter-spacing: -.01em; }
-  .brand-mark { width: 26px; height: 26px; border-radius: 7px; background: var(--s0); border: 1px solid var(--line); position: relative; }
-  .brand-mark::before, .brand-mark::after { content: ""; position: absolute; left: 5px; border-radius: 2px; }
-  .brand-mark::before { top: 10px; width: 15px; height: 2.5px; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
-  .brand-mark::after { top: 14.5px; width: 9px; height: 2px; background: var(--accent-2); }
-  nav .links { display: flex; gap: 20px; margin-left: auto; font-size: 14px; color: var(--dim); }
-  nav .links a { text-decoration: none; } nav .links a:hover { color: var(--text); }
+  #fireflies { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+  main, nav, footer { position: relative; z-index: 1; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+  nav { position: sticky; top: 0; z-index: 30; backdrop-filter: saturate(1.5) blur(16px); background: color-mix(in srgb, var(--bg) 72%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+  nav .wrap { display: flex; align-items: center; gap: 22px; height: 62px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 680; text-decoration: none; letter-spacing: -.01em; font-size: 17px; }
+  .brand img { width: 28px; height: 28px; border-radius: 8px; }
+  nav .links { display: flex; gap: 22px; margin-left: auto; font-size: 14px; color: var(--dim); }
+  nav .links a { text-decoration: none; transition: color .2s; } nav .links a:hover { color: var(--text); }
   .toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: var(--panel); }
   .toggle button { border: 0; background: none; color: var(--dim); font: 500 12px var(--font); padding: 4px 10px; border-radius: 999px; cursor: pointer; }
   .toggle button[aria-pressed="true"] { background: var(--panel-2); color: var(--text); }
-  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 10px; font: 600 15px var(--font); text-decoration: none; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; transition: transform .15s, box-shadow .2s, background .2s; }
-  .btn:hover { transform: translateY(-1px); }
-  .btn.primary { background: var(--accent); border-color: transparent; color: #1b0f0a; box-shadow: 0 8px 30px var(--glow); }
-  .btn.small { padding: 6px 12px; font-size: 13px; }
-  /* Hero */
-  .hero { padding: 84px 0 40px; text-align: center; position: relative; }
-  .hero::before { content: ""; position: absolute; inset: -120px 0 auto; height: 520px; background: radial-gradient(600px 260px at 50% 30%, var(--glow), transparent 70%); pointer-events: none; }
-  .pill { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; background: var(--panel); }
-  .pill i { width: 6px; height: 6px; border-radius: 50%; background: #5fbf7f; box-shadow: 0 0 8px #5fbf7f; }
-  h1 { font-size: clamp(40px, 6.6vw, 76px); line-height: 1.02; letter-spacing: -.035em; margin: 22px 0 18px; font-weight: 720; }
-  h1 em { font-style: normal; background: linear-gradient(90deg, var(--accent), #f0b48f); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .lede { max-width: 640px; margin: 0 auto; color: var(--dim); font-size: 18px; }
-  .cta { display: flex; gap: 12px; justify-content: center; margin: 30px 0 14px; flex-wrap: wrap; }
-  .meta { font-size: 13px; color: var(--muted); }
-  /* Demo */
-  .demo { margin: 40px auto 0; max-width: 980px; display: grid; grid-template-columns: 1fr 270px; gap: 18px; text-align: left; }
-  .window { border: 1px solid var(--line); border-radius: 16px; background: var(--bg-2); overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.25); }
-  .window-bar { height: 38px; display: flex; align-items: center; gap: 7px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
-  .window-bar span { width: 11px; height: 11px; border-radius: 50%; background: var(--s3); }
-  .window-bar b { margin-left: 10px; font: 500 12px var(--font); color: var(--muted); }
-  .chat { height: 300px; padding: 22px 26px 0; display: flex; flex-direction: column; gap: 14px; font-size: 14px; overflow: hidden; }
-  .msg { max-width: 78%; padding: 10px 14px; border-radius: 12px; }
+  .gh { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); text-decoration: none; background: var(--panel); }
+  .gh:hover { border-color: var(--accent); }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border-radius: 12px; font: 650 15px var(--font); text-decoration: none; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; transition: transform .2s, box-shadow .3s, border-color .2s; }
+  .btn:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+  .btn.primary { background: linear-gradient(135deg, #e8926a, #d9714a); border-color: transparent; color: #1a0c06; box-shadow: 0 10px 40px var(--glow), inset 0 1px 0 rgba(255,255,255,.3); }
+  .btn.primary:hover { box-shadow: 0 16px 60px var(--glow), inset 0 1px 0 rgba(255,255,255,.3); }
+  .btn.small { padding: 5px 11px; font-size: 12px; border-radius: 8px; }
+  .hero { padding: 96px 0 30px; text-align: center; position: relative; }
+  .hero::before { content: ""; position: absolute; left: 50%; top: -160px; width: 1100px; height: 700px; transform: translateX(-50%); background: radial-gradient(closest-side, var(--glow), transparent 70%); pointer-events: none; filter: blur(10px); }
+  .pill { display: inline-flex; gap: 9px; align-items: center; font-size: 13px; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px; background: color-mix(in srgb, var(--panel) 80%, transparent); position: relative; }
+  .pill i { width: 7px; height: 7px; border-radius: 50%; background: #5fd38a; box-shadow: 0 0 10px #5fd38a; animation: blink 2.4s infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  h1 { font-size: clamp(44px, 7.6vw, 96px); line-height: .98; letter-spacing: -.045em; margin: 26px auto 22px; font-weight: 780; max-width: 1000px; position: relative; }
+  h1 .grad { background: linear-gradient(100deg, #f4c3a6 0%, var(--accent) 35%, #ffb88a 55%, var(--accent) 80%); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 6s linear infinite; filter: drop-shadow(0 0 30px var(--glow)); }
+  @keyframes shine { to { background-position: 200% center; } }
+  .lede { max-width: 660px; margin: 0 auto; color: var(--dim); font-size: 19px; position: relative; }
+  .cta { display: flex; gap: 12px; justify-content: center; margin: 34px 0 16px; flex-wrap: wrap; position: relative; }
+  .meta { font-size: 13px; color: var(--muted); position: relative; }
+  .stage-wrap { position: relative; margin: 64px auto 0; max-width: 1040px; border-radius: 26px; padding: 1.5px; background: conic-gradient(from var(--angle, 0deg), transparent 0 60%, var(--accent) 75%, #ffd2b8 80%, transparent 90%); animation: spin 7s linear infinite; }
+  @property --angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+  @keyframes spin { to { --angle: 360deg; } }
+  .stage { position: relative; border-radius: 25px; background: linear-gradient(180deg, var(--bg-2), var(--bg)); overflow: hidden; text-align: left; box-shadow: 0 40px 120px rgba(0,0,0,.35); }
+  .stage-top { height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 18px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 85%, transparent); }
+  .stage-top span { width: 12px; height: 12px; border-radius: 50%; background: var(--s3); }
+  .stage-top b { margin-left: 12px; font: 500 12.5px var(--font); color: var(--muted); }
+  .chat { padding: 30px 42px 0; display: flex; flex-direction: column; gap: 14px; font-size: 15px; min-height: 230px; }
+  .msg { max-width: 72%; padding: 11px 15px; border-radius: 14px; opacity: 0; transform: translateY(8px); transition: opacity .5s, transform .5s; }
+  .msg.show { opacity: 1; transform: none; }
   .msg.user { align-self: flex-end; background: var(--s2); }
   .msg.bot { color: var(--dim); padding-left: 0; }
-  .stage { position: relative; padding: 70px 26px 26px; }
-  .composer { position: relative; height: 92px; border-radius: 18px; background: var(--s0); border: 1px solid var(--line); padding: 14px 16px; color: var(--muted); font-size: 14px; }
-  .composer .send { position: absolute; right: 12px; bottom: 12px; width: 30px; height: 30px; border-radius: 9px; background: var(--accent); opacity: .9; }
-  .bars { position: absolute; left: 44px; right: 44px; top: 48px; height: 18px; cursor: pointer; }
-  .bar { position: absolute; left: 0; right: 0; height: 3px; border-radius: 3px; background: var(--s3); overflow: hidden;
-    -webkit-mask: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); mask: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); }
-  .bar.b5 { bottom: 0; } .bar.b1 { bottom: 6px; height: 2.5px; }
-  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .6s cubic-bezier(.2,.8,.2,1), background .3s; box-shadow: 0 0 10px currentColor; }
-  .mascot { position: absolute; right: 36px; top: 20px; width: 64px; height: 48px; cursor: pointer; image-rendering: pixelated; }
-  .card { position: absolute; right: 30px; bottom: calc(100% - 16px); min-width: 380px; z-index: 5; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--s3); background: var(--s1); box-shadow: 0 12px 30px rgba(0,0,0,.25); font: 13px/1.9 var(--mono); opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .16s, transform .16s; }
+  .composer-area { position: relative; padding: 110px 42px 40px; }
+  .composer { position: relative; height: 108px; border-radius: 22px; background: var(--s0); border: 1px solid var(--line); padding: 18px 20px; color: var(--muted); font-size: 15px; }
+  .composer .send { position: absolute; right: 14px; bottom: 14px; width: 34px; height: 34px; border-radius: 10px; background: var(--bar, var(--accent)); opacity: .9; }
+  .bars { position: absolute; left: 66px; right: 66px; bottom: 154px; height: 20px; cursor: pointer; z-index: 2; }
+  .bar { position: absolute; left: 0; right: 0; height: 4px; border-radius: 4px; background: var(--s3);
+    -webkit-mask: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+  .bar.b5 { bottom: 0; } .bar.b1 { bottom: 9px; height: 3px; }
+  .bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--bar, var(--accent)); transition: width .9s cubic-bezier(.2,.8,.2,1), background .4s; box-shadow: 0 0 14px var(--bar, var(--accent)), 0 0 4px var(--bar, var(--accent)); }
+  .bar.hot { height: 6px; }
+  .walker { position: absolute; left: 50px; right: 50px; bottom: 160px; height: 65px; image-rendering: pixelated; cursor: pointer; z-index: 3; }
+  .card { position: absolute; right: 70px; bottom: 182px; min-width: 400px; padding: 12px 16px; border-radius: 14px; border: 1px solid var(--s3); background: color-mix(in srgb, var(--s1) 92%, transparent); backdrop-filter: blur(10px); box-shadow: 0 18px 50px rgba(0,0,0,.3); font: 13px/1.95 var(--mono); opacity: 0; transform: translateY(10px) scale(.98); pointer-events: none; transition: opacity .22s, transform .22s; z-index: 4; }
   .card.show { opacity: 1; transform: none; pointer-events: auto; }
   .card .head { display: flex; justify-content: space-between; color: var(--muted); }
-  .card .row { display: grid; grid-template-columns: 26px 64px 76px 1fr; gap: 10px; align-items: center; }
+  .card .row { display: grid; grid-template-columns: 28px 70px 84px 1fr; gap: 10px; align-items: center; }
   .card .row b { color: var(--text); }
-  .meter { height: 4px; border-radius: 4px; background: var(--s3); overflow: hidden; } .meter i { display: block; height: 100%; background: var(--accent); }
+  .meter { height: 4px; border-radius: 4px; background: var(--s3); overflow: hidden; } .meter i { display: block; height: 100%; background: var(--bar, var(--accent)); transition: width .9s; }
   .card .reset { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .gear { cursor: pointer; padding: 0 6px; border-radius: 6px; } .gear:hover { background: var(--s3); color: var(--text); }
-  .settings { min-width: 360px; }
-  .settings .opt { display: grid; grid-template-columns: 76px 1fr; gap: 8px; margin: 3px 0; }
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-  .chip { border: 0; padding: 0 9px; border-radius: 6px; background: var(--s2); color: var(--text); font: 12px/22px var(--font); cursor: pointer; }
-  .chip:hover { background: var(--s3); } .chip.on { background: var(--accent); color: #1b0f0a; font-weight: 650; }
-  .controls { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); padding: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 16px; }
-  .controls h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
-  .controls input[type=range] { width: 100%; accent-color: var(--accent); }
-  .controls .val { float: right; font-family: var(--mono); color: var(--dim); }
-  .grid-btn { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .grid-btn button { border: 1px solid var(--line); background: var(--panel-2); color: var(--text); padding: 7px; border-radius: 8px; font: 500 12px var(--font); cursor: pointer; }
-  .grid-btn button:hover { border-color: var(--accent); }
-  .hint { color: var(--muted); font-size: 12px; text-align: center; margin-top: 10px; }
-  /* Sections */
-  section { padding: 90px 0 20px; }
-  .eyebrow { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); font-weight: 650; }
-  h2 { font-size: clamp(30px, 4vw, 44px); letter-spacing: -.025em; line-height: 1.1; margin: 10px 0 14px; }
-  .sub { color: var(--dim); max-width: 620px; }
-  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 36px; }
-  .feature { border: 1px solid var(--line); border-radius: 16px; padding: 22px; background: var(--panel); transition: transform .2s, border-color .2s; }
-  .feature:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
-  .feature h3 { margin: 12px 0 6px; font-size: 17px; letter-spacing: -.01em; }
-  .feature p { margin: 0; color: var(--dim); font-size: 14.5px; }
-  .icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--panel-2); border: 1px solid var(--line); font-size: 18px; }
-  .mascots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 36px; }
-  .mascot-card { border: 1px solid var(--line); border-radius: 16px; padding: 22px; background: var(--panel); text-align: center; cursor: pointer; }
-  .mascot-card canvas { width: 128px; height: 96px; image-rendering: pixelated; }
-  .mascot-card h3 { margin: 8px 0 4px; } .mascot-card p { margin: 0; color: var(--dim); font-size: 14px; }
-  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 36px; counter-reset: step; }
-  .step { border: 1px solid var(--line); border-radius: 16px; padding: 22px; background: var(--panel); }
-  .step::before { counter-increment: step; content: counter(step); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #1b0f0a; font-weight: 700; font-size: 14px; }
-  .step h3 { margin: 12px 0 6px; font-size: 17px; } .step p { color: var(--dim); font-size: 14px; margin: 0 0 12px; }
-  pre { position: relative; margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); font: 12.5px/1.6 var(--mono); overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
-  pre button { position: absolute; top: 6px; right: 6px; }
-  .privacy { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 36px; }
-  .privacy div { border-top: 2px solid var(--accent); padding-top: 14px; }
-  .privacy b { display: block; margin-bottom: 4px; } .privacy p { margin: 0; color: var(--dim); font-size: 14px; }
-  details { border-bottom: 1px solid var(--line); padding: 16px 0; } summary { cursor: pointer; font-weight: 600; } details p { color: var(--dim); margin: 10px 0 0; }
-  .final { text-align: center; padding: 100px 0; }
-  footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 13px; }
+  .hint-tag { position: absolute; left: 66px; bottom: 12px; font: 12px var(--font); color: var(--muted); display: flex; gap: 16px; }
+  .hint-tag kbd { font: 11px var(--mono); padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--dim); }
+  section { padding: 120px 0 10px; }
+  .eyebrow { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  h2 { font-size: clamp(34px, 4.6vw, 56px); letter-spacing: -.035em; line-height: 1.05; margin: 12px 0 16px; font-weight: 760; }
+  .sub { color: var(--dim); max-width: 640px; font-size: 17px; }
+  .center { text-align: center; } .center .sub { margin: 0 auto; }
+  .reveal { opacity: 0; transform: translateY(28px); transition: opacity .8s cubic-bezier(.2,.8,.2,1), transform .8s cubic-bezier(.2,.8,.2,1); }
+  .reveal.in { opacity: 1; transform: none; }
+  .platforms { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 44px; }
+  .platform { position: relative; border: 1px solid var(--line); border-radius: 22px; padding: 26px; background: linear-gradient(180deg, var(--panel), var(--bg-2)); overflow: hidden; }
+  .platform::after { content: ""; position: absolute; inset: auto -30% -60% -30%; height: 70%; background: radial-gradient(closest-side, var(--pglow), transparent); opacity: .5; pointer-events: none; }
+  .platform h3 { margin: 0 0 6px; font-size: 22px; letter-spacing: -.02em; display: flex; align-items: center; gap: 10px; }
+  .platform p { margin: 0 0 22px; color: var(--dim); font-size: 15px; }
+  .mini { position: relative; height: 150px; }
+  .mini .composer { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; border-radius: 16px; }
+  .mini .bars { left: 24px; right: 24px; bottom: 74px; height: 14px; }
+  .mini .walker { left: 10px; right: 10px; bottom: 78px; height: 40px; }
+  .tag { font: 600 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); }
+  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 44px; }
+  .feature { position: relative; border: 1px solid var(--line); border-radius: 20px; padding: 26px; background: color-mix(in srgb, var(--panel) 88%, transparent); transition: transform .3s, border-color .3s, box-shadow .3s; overflow: hidden; }
+  .feature:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); box-shadow: 0 20px 50px rgba(0,0,0,.18); }
+  .feature::before { content: ""; position: absolute; inset: 0; background: radial-gradient(400px circle at var(--mx, 50%) var(--my, 0%), color-mix(in srgb, var(--accent) 12%, transparent), transparent 40%); opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .feature:hover::before { opacity: 1; }
+  .feature h3 { margin: 14px 0 6px; font-size: 18px; letter-spacing: -.01em; }
+  .feature p { margin: 0; color: var(--dim); font-size: 15px; }
+  .icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 14%, var(--panel-2)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); font-size: 18px; color: var(--accent); }
+  .mascots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 44px; }
+  .mascot-card { border: 1px solid var(--line); border-radius: 22px; padding: 26px 22px; background: color-mix(in srgb, var(--panel) 88%, transparent); text-align: center; cursor: pointer; transition: transform .3s, border-color .3s; user-select: none; }
+  .mascot-card:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+  .mascot-card canvas { width: 168px; height: 91px; image-rendering: pixelated; }
+  .mascot-card h3 { margin: 10px 0 4px; font-size: 19px; } .mascot-card p { margin: 0; color: var(--dim); font-size: 14px; }
+  .mascot-card small { display: block; margin-top: 10px; color: var(--muted); font-size: 12px; }
+  .tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); margin-top: 30px; }
+  .tabs button { border: 0; background: none; color: var(--dim); font: 600 14px var(--font); padding: 9px 20px; border-radius: 10px; cursor: pointer; display: flex; gap: 8px; align-items: center; }
+  .tabs button[aria-selected="true"] { background: var(--panel-2); color: var(--text); }
+  .tabs .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .tabpanel { display: none; margin-top: 26px; } .tabpanel.on { display: block; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: step; }
+  .steps.four { grid-template-columns: repeat(2, 1fr); }
+  .step { border: 1px solid var(--line); border-radius: 20px; padding: 24px; background: color-mix(in srgb, var(--panel) 90%, transparent); }
+  .step::before { counter-increment: step; content: counter(step); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--sc, var(--accent)); color: #12100d; font-weight: 800; font-size: 14px; }
+  .step h3 { margin: 14px 0 6px; font-size: 17px; } .step p { color: var(--dim); font-size: 14.5px; margin: 0 0 12px; }
+  .route { display: flex; align-items: baseline; gap: 12px; margin: 34px 0 14px; }
+  .route h3 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
+  pre { position: relative; margin: 0; padding: 12px 14px; padding-right: 64px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); font: 12.5px/1.6 var(--mono); overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
+  pre button { position: absolute; top: 7px; right: 7px; }
+  code { font: 13px var(--mono); padding: 1px 6px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); }
+  .note { margin-top: 16px; color: var(--muted); font-size: 14px; }
+  .privacy { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 44px; }
+  .privacy div { border-top: 2px solid var(--accent); padding-top: 16px; }
+  .privacy b { display: block; margin-bottom: 4px; font-size: 16px; } .privacy p { margin: 0; color: var(--dim); font-size: 14.5px; }
+  details { border-bottom: 1px solid var(--line); padding: 18px 0; } summary { cursor: pointer; font-weight: 650; font-size: 16px; } details p { color: var(--dim); margin: 10px 0 0; }
+  .final { text-align: center; padding: 140px 0 120px; position: relative; }
+  .final::before { content: ""; position: absolute; left: 50%; top: 40px; width: 800px; height: 400px; transform: translateX(-50%); background: radial-gradient(closest-side, var(--glow), transparent 70%); pointer-events: none; }
+  .final h2 { font-size: clamp(40px, 6vw, 72px); position: relative; }
+  footer { border-top: 1px solid var(--line); padding: 30px 0 44px; color: var(--muted); font-size: 13px; }
   footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   [data-lang="en"] [lang="zh"], [data-lang="zh"] [lang="en"] { display: none !important; }
   @media (max-width: 900px) {
-    .demo { grid-template-columns: 1fr; } .features, .mascots, .steps { grid-template-columns: 1fr; } .privacy { grid-template-columns: 1fr 1fr; }
-    nav .links { display: none; } .card { min-width: 0; left: 16px; right: 16px; }
+    .platforms, .features, .mascots, .steps, .steps.four { grid-template-columns: 1fr; } .privacy { grid-template-columns: 1fr 1fr; }
+    nav .links, .gh { display: none; } .card { min-width: 0; left: 20px; right: 20px; } .chat { padding: 24px 22px 0; } .composer-area { padding: 110px 22px 40px; } .bars { left: 40px; right: 40px; } .hint-tag { display: none; }
   }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; scroll-behavior: auto; } .reveal { opacity: 1; transform: none; } }
 </style>
 </head>
 <body data-lang="en">
+<canvas id="fireflies" aria-hidden="true"></canvas>
 <nav>
   <div class="wrap">
-    <a class="brand" href="#"><span class="brand-mark"></span>Glowbar</a>
+    <a class="brand" href="#"><img src="assets/icon.png" alt="">Glowbar</a>
     <div class="links">
-      <a href="#demo"><span lang="en">Demo</span><span lang="zh">演示</span></a>
+      <a href="#stage"><span lang="en">Demo</span><span lang="zh">演示</span></a>
+      <a href="#platforms">Claude · Codex</a>
       <a href="#features"><span lang="en">Features</span><span lang="zh">功能</span></a>
       <a href="#mascots"><span lang="en">Mascots</span><span lang="zh">吉祥物</span></a>
       <a href="#install"><span lang="en">Install</span><span lang="zh">安装</span></a>
-      <a href="https://github.com/LucasYanzy/glowbar">GitHub</a>
     </div>
-    <div class="toggle" role="group" aria-label="Language">
-      <button data-set-lang="en" aria-pressed="true">EN</button><button data-set-lang="zh" aria-pressed="false">中文</button>
-    </div>
-    <div class="toggle" role="group" aria-label="Theme">
-      <button data-set-theme="dark" aria-pressed="true">☾</button><button data-set-theme="light" aria-pressed="false">☀</button>
-    </div>
+    <a class="gh" href="https://github.com/LucasYanzy/glowbar">★ GitHub</a>
+    <div class="toggle" role="group" aria-label="Language"><button data-set-lang="en" aria-pressed="true">EN</button><button data-set-lang="zh" aria-pressed="false">中文</button></div>
+    <div class="toggle" role="group" aria-label="Theme"><button data-set-theme="dark" aria-pressed="true">☾</button><button data-set-theme="light" aria-pressed="false">☀</button></div>
   </div>
 </nav>
 
+<main>
 <header class="hero wrap">
-  <span class="pill"><i></i><span lang="en">Free and open source · Claude Code plugin</span><span lang="zh">免费开源 · Claude Code 插件</span></span>
-  <h1><span lang="en">Your Claude limits,<br><em>glowing above the prompt.</em></span><span lang="zh">Claude 额度，<br><em>亮在输入框上方。</em></span></h1>
+  <span class="pill"><i></i><span lang="en">Free & open source · for Claude Code and Codex</span><span lang="zh">免费开源 · 支持 Claude Code 与 Codex</span></span>
+  <h1><span lang="en">Your usage limits,<br><span class="grad">glowing above the prompt.</span></span><span lang="zh">你的额度，<br><span class="grad">亮在输入框上方。</span></span></h1>
   <p class="lede">
-    <span lang="en">Glowbar draws your 5-hour and weekly usage as two thin bars along the top of the Claude Code composer. Hover for exact numbers and reset times. A pixel mascot keeps you company and reacts to what you and Claude do.</span>
-    <span lang="zh">Glowbar 把 5 小时和每周用量画成两条细线，贴在 Claude Code 输入框的上沿。悬停查看精确数字和重置时间；一只像素吉祥物陪着你，对你和 Claude 的动作作出反应。</span>
+    <span lang="en">Two thin bars along the top of the composer show your 5-hour and weekly usage. Hover for exact numbers and reset times. A pixel mascot lives on the bar, wanders, naps and reacts to you.</span>
+    <span lang="zh">两条细线贴在输入框上沿，显示 5 小时和每周用量。悬停看精确数字和重置时间。一只像素吉祥物住在用量条上，会溜达、打盹，还会回应你。</span>
   </p>
   <div class="cta">
-    <a class="btn primary" href="#install"><span lang="en">Install in one minute</span><span lang="zh">一分钟安装</span></a>
-    <a class="btn" href="#demo"><span lang="en">Try the live demo</span><span lang="zh">试试在线演示</span></a>
+    <a class="btn primary" href="#install"><span lang="en">Install in one minute</span><span lang="zh">一分钟安装</span> →</a>
+    <a class="btn" href="https://github.com/LucasYanzy/glowbar">★ <span lang="en">Star on GitHub</span><span lang="zh">在 GitHub 上 Star</span></a>
   </div>
-  <div class="meta">v2.11 · MIT · <span lang="en">No account, no network, no telemetry</span><span lang="zh">无需账号、不联网、不收集数据</span></div>
+  <div class="meta">v2.12 · MIT · <span lang="en">No account · No network · No telemetry</span><span lang="zh">无需账号 · 不联网 · 不收集数据</span></div>
 
-  <div class="demo" id="demo">
-    <div class="window">
-      <div class="window-bar"><span></span><span></span><span></span><b>Claude · Code</b></div>
-      <div class="chat">
+  <div class="stage-wrap reveal" id="stage">
+    <div class="stage">
+      <div class="stage-top"><span></span><span></span><span></span><b>Claude · Code</b></div>
+      <div class="chat" id="chat">
         <div class="msg user"><span lang="en">Refactor the parser and add tests.</span><span lang="zh">重构解析器并补上测试。</span></div>
-        <div class="msg bot"><span lang="en">Done. I split the tokenizer into its own module, added 14 tests, and all of them pass.</span><span lang="zh">完成了。我把分词器拆成独立模块，新增 14 个测试，全部通过。</span></div>
+        <div class="msg bot"><span lang="en">Done. I split the tokenizer into its own module and added 14 tests. All pass.</span><span lang="zh">完成了。我把分词器拆成独立模块，新增 14 个测试，全部通过。</span></div>
         <div class="msg user"><span lang="en">How much of my limit is left?</span><span lang="zh">我的额度还剩多少？</span></div>
       </div>
-      <div class="stage" id="stage">
-        <div class="bars" id="bars" title="Click to pin">
-          <div class="bar b1"><i id="fill1"></i></div>
-          <div class="bar b5"><i id="fill5"></i></div>
-        </div>
-        <canvas class="mascot" id="mascot" width="16" height="12" aria-label="Mascot"></canvas>
+      <div class="composer-area">
+        <canvas class="walker" id="walker" aria-label="Mascot"></canvas>
+        <div class="bars" id="bars"><div class="bar b1"><i id="fill1"></i></div><div class="bar b5"><i id="fill5"></i></div></div>
         <div class="card" id="card" role="status">
-          <div class="head"><span><span lang="en">Claude usage</span><span lang="zh">Claude 用量</span><span id="pin"></span></span><span class="gear" id="gear" title="Settings">⚙</span></div>
+          <div class="head"><span><span lang="en">Claude usage</span><span lang="zh">Claude 用量</span><span id="pin"></span></span><span>⚙</span></div>
           <div class="row"><b>5h</b><span class="meter"><i id="m5"></i></span><span id="u5"></span><span class="reset" id="r5"></span></div>
           <div class="row"><b>1w</b><span class="meter"><i id="m1"></i></span><span id="u1"></span><span class="reset" id="r1"></span></div>
         </div>
-        <div class="card settings" id="settings">
-          <div class="head"><b style="color:var(--text)">Glowbar · <span lang="en">Settings</span><span lang="zh">设置</span></b><span class="gear" id="close">✕</span></div>
-          <div class="opt"><span><span lang="en">Mascot</span><span lang="zh">吉祥物</span></span><span class="chips" data-opt="mascot"></span></div>
-          <div class="opt"><span><span lang="en">Size</span><span lang="zh">大小</span></span><span class="chips" data-opt="size"></span></div>
-          <div class="opt"><span><span lang="en">Colors</span><span lang="zh">配色</span></span><span class="chips" data-opt="palette"></span></div>
-          <div class="opt"><span><span lang="en">Bars</span><span lang="zh">用量条</span></span><span class="chips" data-opt="bar"></span></div>
-        </div>
         <div class="composer"><span lang="en">Reply to Claude…</span><span lang="zh">回复 Claude…</span><span class="send"></span></div>
+        <div class="hint-tag"><span><kbd>hover</kbd> <span lang="en">the bars</span><span lang="zh">用量条</span></span><span><kbd>click</kbd> <span lang="en">poke the crab</span><span lang="zh">戳螃蟹</span></span><span><kbd>rub</kbd> <span lang="en">pet it</span><span lang="zh">摸摸它</span></span></div>
       </div>
     </div>
-    <aside class="controls">
-      <div><h4><span lang="en">Simulate usage</span><span lang="zh">模拟用量</span></h4>
-        <label>5h <span class="val" id="v5">41%</span><input type="range" id="s5" min="0" max="100" value="41"></label>
-        <label>1w <span class="val" id="v1">18%</span><input type="range" id="s1" min="0" max="100" value="18"></label>
-      </div>
-      <div><h4><span lang="en">Mascot reacts</span><span lang="zh">吉祥物反应</span></h4>
-        <div class="grid-btn">
-          <button data-pose="typing"><span lang="en">Type</span><span lang="zh">打字</span></button>
-          <button data-pose="send"><span lang="en">Send</span><span lang="zh">发送</span></button>
-          <button data-pose="working"><span lang="en">Claude works</span><span lang="zh">Claude 工作</span></button>
-          <button data-pose="done"><span lang="en">Reply lands</span><span lang="zh">回复完成</span></button>
-          <button data-pose="sleep"><span lang="en">Idle 5 min</span><span lang="zh">闲置 5 分钟</span></button>
-          <button data-pose="idle"><span lang="en">Reset</span><span lang="zh">恢复</span></button>
-        </div>
-      </div>
-      <div><h4><span lang="en">Try it</span><span lang="zh">试一试</span></h4>
-        <div style="color:var(--dim)"><span lang="en">Hover the bars for details, click them to pin. Poke the mascot, rub it to pet it, double-click it for settings. With Colors on Auto, flip ☾/☀ above and the bars follow your theme.</span><span lang="zh">悬停用量条看详情，点击固定卡片。单击戳吉祥物，来回划是摸摸，双击打开设置。配色选"自动"时，切换上方 ☾/☀，用量条会跟随主题。</span></div>
-      </div>
-    </aside>
   </div>
-  <p class="hint"><span lang="en">A faithful simulation of the plugin, drawn in your browser.</span><span lang="zh">这是插件的忠实模拟，在浏览器里绘制。</span></p>
 </header>
 
+<section id="platforms" class="wrap">
+  <div class="center reveal">
+    <div class="eyebrow"><span lang="en">Two apps, one glow</span><span lang="zh">两个应用，一样好用</span></div>
+    <h2><span lang="en">Made for Claude. At home in Codex.</span><span lang="zh">为 Claude 打造，也懂 Codex。</span></h2>
+    <p class="sub"><span lang="en">Each gets its own look: Claude's warm orange and the crab, Codex's cool blue and the robot.</span><span lang="zh">各有各的样子：Claude 是暖橙色加螃蟹，Codex 是清爽的蓝色加机器人。</span></p>
+  </div>
+  <div class="platforms">
+    <div class="platform reveal" style="--pglow: rgba(224,133,92,.5); --bar: #e0855c">
+      <h3>Claude <span class="tag">Claude desktop · Code</span></h3>
+      <p><span lang="en">Bars right on the composer, a settings card, three mascots and /glowbar demo.</span><span lang="zh">用量条直接画在输入框上，配设置卡片、三只吉祥物和 /glowbar demo。</span></p>
+      <div class="mini"><canvas class="walker" data-mini="crab"></canvas><div class="bars"><div class="bar b1"><i style="width:34%"></i></div><div class="bar b5"><i style="width:62%"></i></div></div><div class="composer"></div></div>
+    </div>
+    <div class="platform reveal" style="--pglow: rgba(91,141,239,.5); --bar: #5b8def">
+      <h3>Codex <span class="tag">ChatGPT desktop</span></h3>
+      <p><span lang="en">A usage panel with 5-hour and weekly rings, plus experimental bars in the composer that follow Codex's theme.</span><span lang="zh">5 小时和每周用量双环面板，外加跟随 Codex 主题的输入框用量条（实验）。</span></p>
+      <div class="mini"><canvas class="walker" data-mini="bot"></canvas><div class="bars"><div class="bar b1"><i style="width:22%"></i></div><div class="bar b5"><i style="width:48%"></i></div></div><div class="composer"></div></div>
+    </div>
+  </div>
+</section>
+
 <section id="features" class="wrap">
-  <div class="eyebrow"><span lang="en">Features</span><span lang="zh">功能</span></div>
-  <h2><span lang="en">Everything you need to pace your day.</span><span lang="zh">合理安排一天的额度，只需一眼。</span></h2>
-  <p class="sub"><span lang="en">Glowbar takes no extra row and never covers your conversation. It sits on the edge you already look at.</span><span lang="zh">不占额外的一行，也不遮挡对话，就在你本来就会看的那条边上。</span></p>
+  <div class="reveal">
+    <div class="eyebrow"><span lang="en">Features</span><span lang="zh">功能</span></div>
+    <h2><span lang="en">Pace your day at a glance.</span><span lang="zh">一眼就知道还能用多少。</span></h2>
+    <p class="sub"><span lang="en">No extra row, nothing covering the conversation. It lives on the edge you already look at.</span><span lang="zh">不占额外的一行，不遮挡对话，就在你本来就会看的那条边上。</span></p>
+  </div>
   <div class="features">
-    <div class="feature"><div class="icon">▁</div><h3><span lang="en">Two bars, zero clutter</span><span lang="zh">两条细线，零干扰</span></h3><p><span lang="en">5-hour and weekly windows along the composer's top edge, tapering softly into its corners.</span><span lang="zh">5 小时与每周两个周期沿输入框上沿排开，两端柔和收细，融入圆角。</span></p></div>
-    <div class="feature"><div class="icon">◐</div><h3><span lang="en">Your colors</span><span lang="zh">配色随你选</span></h3><p><span lang="en">Orange by default. Auto uses Claude's own theme colors and follows light, dark and custom themes. Blue and Mono too.</span><span lang="zh">默认橙色。"自动"直接使用 Claude 的主题色，跟随浅色、深色和自定义主题；还有蓝色和单色。</span></p></div>
-    <div class="feature"><div class="icon">⚠</div><h3><span lang="en">Warns before you hit the wall</span><span lang="zh">撞墙之前就提醒</span></h3><p><span lang="en">A bar brightens as its window fills, staying in its color, and thickens past 85%.</span><span lang="zh">用得越多，用量条在同一色系里越亮，超过 85% 还会加粗，一眼就知道。</span></p></div>
-    <div class="feature"><div class="icon">⌖</div><h3><span lang="en">Hover, click, pin</span><span lang="zh">悬停、点击、固定</span></h3><p><span lang="en">Hover for exact percentages and reset times. Click to pin the card while you plan your next prompt.</span><span lang="zh">悬停看精确百分比和重置时间；点击固定卡片，方便规划下一条提问。</span></p></div>
-    <div class="feature"><div class="icon">⏱</div><h3><span lang="en">Readable resets</span><span lang="zh">好读的重置时间</span></h3><p><span lang="en">"resets in 29 min" under a day, "resets Thu 12/3 23:00" beyond. In English or Chinese, following your system.</span><span lang="zh">一天内显示"29 分钟后重置"，更久显示"12/3 周四 23:00 重置"。中英文跟随系统。</span></p></div>
-    <div class="feature"><div class="icon">⚙</div><h3><span lang="en">Settings where you are</span><span lang="zh">设置就在手边</span></h3><p><span lang="en">Double-click the mascot or run /glowbar: mascot, size, motion, colors, bar thickness, end inset, language. /glowbar demo shows everything in 16 seconds.</span><span lang="zh">双击吉祥物或输入 /glowbar：吉祥物、大小、动作、配色、粗细、留白、语言，随时改。/glowbar demo 用 16 秒演示全部效果。</span></p></div>
+    <div class="feature reveal"><div class="icon">▁</div><h3><span lang="en">Two bars, zero clutter</span><span lang="zh">两条细线，零干扰</span></h3><p><span lang="en">5-hour and weekly windows along the top edge, tapering softly into the corners.</span><span lang="zh">5 小时与每周两个周期沿上沿排开，两端柔和收细，融入圆角。</span></p></div>
+    <div class="feature reveal"><div class="icon">◐</div><h3><span lang="en">Your colors</span><span lang="zh">配色随你选</span></h3><p><span lang="en">Orange by default. Auto follows Claude's light, dark and custom themes. Blue and Mono too.</span><span lang="zh">默认橙色。"自动"跟随 Claude 的浅色、深色和自定义主题；还有蓝色和单色。</span></p></div>
+    <div class="feature reveal"><div class="icon">⚡</div><h3><span lang="en">Warns before the wall</span><span lang="zh">撞墙之前就提醒</span></h3><p><span lang="en">Bars brighten as a window fills and thicken past 85%. The mascot starts to sweat.</span><span lang="zh">用得越多越亮，超过 85% 加粗，吉祥物还会冒汗。</span></p></div>
+    <div class="feature reveal"><div class="icon">⌖</div><h3><span lang="en">Hover, click, pin</span><span lang="zh">悬停、点击、固定</span></h3><p><span lang="en">Exact percentages and reset times on hover. Click to pin while you plan your next prompt.</span><span lang="zh">悬停看精确百分比和重置时间，点击固定，方便规划下一条提问。</span></p></div>
+    <div class="feature reveal"><div class="icon">⏱</div><h3><span lang="en">Readable resets</span><span lang="zh">好读的重置时间</span></h3><p><span lang="en">"resets in 29 min", or "resets Thu 12/3 23:00" beyond a day. English or Chinese.</span><span lang="zh">"29 分钟后重置"，超过一天显示"12/3 周四 23:00 重置"。中英文都有。</span></p></div>
+    <div class="feature reveal"><div class="icon">⚙</div><h3><span lang="en">Settings where you are</span><span lang="zh">设置就在手边</span></h3><p><span lang="en">Double-click the mascot, right-click → Glowbar settings, or run /glowbar.</span><span lang="zh">双击吉祥物、右键 → Glowbar 设置，或输入 /glowbar。</span></p></div>
   </div>
 </section>
 
 <section id="mascots" class="wrap">
-  <div class="eyebrow"><span lang="en">Mascots</span><span lang="zh">吉祥物</span></div>
-  <h2><span lang="en">A small companion with a life of its own.</span><span lang="zh">一个有自己小脾气的小伙伴。</span></h2>
-  <p class="sub"><span lang="en">Idle, each one does something different every time: blinks, looks around, waves, hops, wanders, dances. Its eyes follow your pointer, a click pokes it, rubbing pets it. It gets busy while Claude works, cheers when a reply lands, sweats near your limit and dozes off after five quiet minutes.</span><span lang="zh">闲着时每次都不一样：眨眼、东张西望、挥手、蹦跳、溜达、跳舞。眼睛跟着鼠标转，单击是戳一下，来回划是摸摸。Claude 工作时忙起来，回复完成时欢呼，额度快用完会冒汗，安静五分钟就打瞌睡。</span></p>
+  <div class="center reveal">
+    <div class="eyebrow"><span lang="en">Mascots</span><span lang="zh">吉祥物</span></div>
+    <h2><span lang="en">A tiny companion with a life of its own.</span><span lang="zh">一个有自己小脾气的小伙伴。</span></h2>
+    <p class="sub"><span lang="en">Never the same loop twice: it blinks, looks around, waves, hops, wanders and dances on its own schedule. Its eyes follow your pointer. Go on, click one.</span><span lang="zh">从不重复同一套动作：眨眼、东张西望、挥手、蹦跳、溜达、跳舞，全看它的心情。眼睛跟着鼠标转。点一下试试。</span></p>
+  </div>
   <div class="mascots">
-    <div class="mascot-card" data-pick="crab"><canvas width="16" height="12" data-sprite="crab"></canvas><h3><span lang="en">Crab</span><span lang="zh">螃蟹</span></h3><p><span lang="en">Snaps its claws while Claude works.</span><span lang="zh">Claude 工作时咔咔夹钳子。</span></p></div>
-    <div class="mascot-card" data-pick="firefly"><canvas width="16" height="12" data-sprite="firefly"></canvas><h3><span lang="en">Firefly</span><span lang="zh">萤火虫</span></h3><p><span lang="en">Its tail glows with how much of your 5 hours is left.</span><span lang="zh">尾巴的光代表 5 小时额度还剩多少。</span></p></div>
-    <div class="mascot-card" data-pick="bot"><canvas width="16" height="12" data-sprite="bot"></canvas><h3><span lang="en">Robot</span><span lang="zh">机器人</span></h3><p><span lang="en">Scans with its eyes; the antenna shows your status.</span><span lang="zh">工作时眼睛来回扫，天线灯显示额度状态。</span></p></div>
+    <div class="mascot-card reveal" data-pet="crab"><canvas width="24" height="13"></canvas><h3><span lang="en">Crab</span><span lang="zh">螃蟹</span></h3><p><span lang="en">Snaps its claws while Claude works. Claude's default.</span><span lang="zh">Claude 工作时咔咔夹钳子。Claude 默认。</span></p><small><span lang="en">click to poke · rub to pet</span><span lang="zh">单击戳一下 · 来回划摸摸</span></small></div>
+    <div class="mascot-card reveal" data-pet="firefly"><canvas width="24" height="13"></canvas><h3><span lang="en">Firefly</span><span lang="zh">萤火虫</span></h3><p><span lang="en">Its tail glows with how much of your 5 hours is left.</span><span lang="zh">尾巴的光代表 5 小时额度还剩多少。</span></p><small><span lang="en">click to poke · rub to pet</span><span lang="zh">单击戳一下 · 来回划摸摸</span></small></div>
+    <div class="mascot-card reveal" data-pet="bot"><canvas width="24" height="13"></canvas><h3><span lang="en">Robot</span><span lang="zh">机器人</span></h3><p><span lang="en">Scans with its eyes; the antenna shows your status. Codex's default.</span><span lang="zh">工作时眼睛来回扫，天线灯显示额度状态。Codex 默认。</span></p><small><span lang="en">click to poke · rub to pet</span><span lang="zh">单击戳一下 · 来回划摸摸</span></small></div>
   </div>
 </section>
 
 <section id="install" class="wrap">
-  <div class="eyebrow"><span lang="en">Install</span><span lang="zh">安装</span></div>
-  <h2><span lang="en">Up and running in three steps.</span><span lang="zh">三步装好。</span></h2>
-  <p class="sub"><span lang="en">Needs the Claude desktop app with Claude Code 2.1.331 or newer (the Code tab, a local session).</span><span lang="zh">需要 Claude 桌面版，内置 Claude Code 2.1.331 或更新（Code 标签页的本地会话）。</span></p>
-  <div class="steps">
-    <div class="step"><h3><span lang="en">Add the marketplace</span><span lang="zh">添加插件市场</span></h3><p><span lang="en">In a terminal, or as a slash command in a Claude Code session.</span><span lang="zh">在终端里运行，或在 Claude Code 会话里用斜杠命令。</span></p><pre>claude plugin marketplace add LucasYanzy/glowbar<button class="btn small" data-copy>Copy</button></pre></div>
-    <div class="step"><h3><span lang="en">Install Glowbar</span><span lang="zh">安装 Glowbar</span></h3><p><span lang="en">Installs for your user, across projects.</span><span lang="zh">按用户安装，所有项目通用。</span></p><pre>claude plugin install glowbar@glowbar<button class="btn small" data-copy>Copy</button></pre></div>
-    <div class="step"><h3><span lang="en">Open a new session</span><span lang="zh">开一个新会话</span></h3><p><span lang="en">The bars appear above the composer once Claude reports your limits. Run the demo to see everything at once.</span><span lang="zh">Claude 报告额度后，用量条就会出现在输入框上方。运行演示一次看完全部效果。</span></p><pre>/glowbar demo<button class="btn small" data-copy>Copy</button></pre></div>
+  <div class="reveal">
+    <div class="eyebrow"><span lang="en">Install</span><span lang="zh">安装</span></div>
+    <h2><span lang="en">Up and running in a minute.</span><span lang="zh">一分钟装好。</span></h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="claude"><span class="dot" style="background:#e0855c"></span>Claude</button>
+      <button role="tab" aria-selected="false" data-tab="codex"><span class="dot" style="background:#5b8def"></span>Codex</button>
+    </div>
+  </div>
+
+  <div class="tabpanel on" data-panel="claude">
+    <p class="sub"><span lang="en">Needs the Claude desktop app with Claude Code 2.1.331 or newer. The bars live in the Code tab's local sessions.</span><span lang="zh">需要 Claude 桌面版，内置 Claude Code 2.1.331 或更新。用量条显示在 Code 标签页的本地会话里。</span></p>
+    <div class="steps" style="margin-top:22px">
+      <div class="step"><h3><span lang="en">Add the marketplace</span><span lang="zh">添加插件市场</span></h3><p><span lang="en">In a terminal.</span><span lang="zh">在终端里运行。</span></p><pre>claude plugin marketplace add LucasYanzy/glowbar<button class="btn small" data-copy>Copy</button></pre></div>
+      <div class="step"><h3><span lang="en">Install Glowbar</span><span lang="zh">安装 Glowbar</span></h3><p><span lang="en">For your user, across projects.</span><span lang="zh">按用户安装，所有项目通用。</span></p><pre>claude plugin install glowbar@glowbar<button class="btn small" data-copy>Copy</button></pre></div>
+      <div class="step"><h3><span lang="en">Open a new session</span><span lang="zh">开一个新会话</span></h3><p><span lang="en">Bars appear once Claude reports your limits. See everything in 16 seconds:</span><span lang="zh">Claude 报告额度后用量条就会出现。16 秒看完全部效果：</span></p><pre>/glowbar demo<button class="btn small" data-copy>Copy</button></pre></div>
+    </div>
+  </div>
+
+  <div class="tabpanel" data-panel="codex" style="--sc: #5b8def">
+    <p class="sub"><span lang="en">Codex gets Glowbar in blue with the robot. Start with the usage panel; add composer bars if you use Codex Script Loader. Sign in to Codex with your ChatGPT account first.</span><span lang="zh">Codex 上的 Glowbar 是蓝色加机器人。先装用量面板；如果你在用 Codex Script Loader，还可以加上输入框用量条。请先用 ChatGPT 账号登录 Codex。</span></p>
+    <div class="route"><h3><span lang="en">A · Usage panel</span><span lang="zh">A · 用量面板</span></h3><span class="tag"><span lang="en">recommended</span><span lang="zh">推荐</span></span></div>
+    <div class="steps four">
+      <div class="step"><h3><span lang="en">Get Glowbar</span><span lang="zh">下载 Glowbar</span></h3><p><span lang="en">Clone it somewhere you'll keep it.</span><span lang="zh">克隆到一个固定的位置。</span></p><pre>git clone https://github.com/LucasYanzy/glowbar.git<button class="btn small" data-copy>Copy</button></pre></div>
+      <div class="step"><h3><span lang="en">Register the plugin</span><span lang="zh">登记插件</span></h3><p><span lang="en">From the folder that holds the clone.</span><span lang="zh">在克隆所在的文件夹里运行。</span></p><pre>codex plugin marketplace add "$PWD/glowbar"<button class="btn small" data-copy>Copy</button></pre></div>
+      <div class="step"><h3><span lang="en">Install in Codex</span><span lang="zh">在 Codex 里安装</span></h3><p><span lang="en">Open Codex → <b>Plugins</b>, find <b>Glowbar</b>, click Install. Restart Codex if it isn't listed yet.</span><span lang="zh">打开 Codex → <b>Plugins</b>，找到 <b>Glowbar</b>，点安装。没看到就重启一下 Codex。</span></p></div>
+      <div class="step"><h3><span lang="en">Open it</span><span lang="zh">打开面板</span></h3><p><span lang="en">In a new local chat, say:</span><span lang="zh">在新的本地对话里说：</span></p><pre lang="en">open Glowbar<button class="btn small" data-copy>Copy</button></pre><pre lang="zh">打开 Glowbar<button class="btn small" data-copy>Copy</button></pre></div>
+    </div>
+    <div class="route"><h3><span lang="en">B · Bars in the composer</span><span lang="zh">B · 输入框用量条</span></h3><span class="tag"><span lang="en">experimental · Codex Script Loader</span><span lang="zh">实验 · 需 Codex Script Loader</span></span></div>
+    <div class="steps four">
+      <div class="step"><h3><span lang="en">Install the loader</span><span lang="zh">安装 Loader</span></h3><p><span lang="en">Follow <a href="https://github.com/JHees/codex-script-loader">Codex Script Loader</a>'s own guide.</span><span lang="zh">按 <a href="https://github.com/JHees/codex-script-loader">Codex Script Loader</a> 自己的说明安装。</span></p></div>
+      <div class="step"><h3><span lang="en">macOS: one patch</span><span lang="zh">macOS：打一个补丁</span></h3><p><span lang="en">Loader 0.6.4 looks for Codex.app; the desktop app is now ChatGPT.app. From the loader's source folder:</span><span lang="zh">Loader 0.6.4 只认 Codex.app，新版桌面端叫 ChatGPT.app。在 Loader 源码目录运行：</span></p><pre>git apply /path/to/glowbar/experimental/codex-script-loader/macos-chatgpt.patch<button class="btn small" data-copy>Copy</button></pre></div>
+      <div class="step"><h3><span lang="en">Add the script</span><span lang="zh">添加脚本</span></h3><p><span lang="en">Download <a href="https://github.com/LucasYanzy/glowbar/releases/latest">Glowbar-Codex-Composer.zip</a>. Windows: install the ZIP on Codex's Script-Loader settings page. macOS: unzip it and use the loader's <code>install</code> command on the folder.</span><span lang="zh">下载 <a href="https://github.com/LucasYanzy/glowbar/releases/latest">Glowbar-Codex-Composer.zip</a>。Windows：在 Codex 设置的 Script-Loader 页面安装 ZIP。macOS：解压后用 Loader 的 <code>install</code> 命令安装这个文件夹。</span></p></div>
+      <div class="step"><h3><span lang="en">Launch via the loader</span><span lang="zh">通过 Loader 启动</span></h3><p><span lang="en">Quit ChatGPT first (⌘Q), then start it through the loader. Blue bars and the robot appear on the composer; settings live under Settings → Glowbar.</span><span lang="zh">先 ⌘Q 退出 ChatGPT，再通过 Loader 启动。输入框上会出现蓝色用量条和机器人，设置在 设置 → Glowbar。</span></p></div>
+    </div>
+    <p class="note"><span lang="en">Codex limits are read from the local Codex app server; nothing leaves your machine.</span><span lang="zh">Codex 额度来自本机的 Codex App Server，数据不会离开你的电脑。</span></p>
   </div>
 </section>
 
 <section class="wrap">
-  <div class="eyebrow"><span lang="en">Private by design</span><span lang="zh">隐私优先</span></div>
-  <h2><span lang="en">It never leaves your machine.</span><span lang="zh">数据从不离开你的电脑。</span></h2>
-  <div class="privacy">
-    <div><b><span lang="en">No network</span><span lang="zh">不联网</span></b><p><span lang="en">Glowbar makes no requests. Limits come from your own Claude session.</span><span lang="zh">插件不发出任何请求，额度数据来自你自己的 Claude 会话。</span></p></div>
+  <div class="reveal">
+    <div class="eyebrow"><span lang="en">Private by design</span><span lang="zh">隐私优先</span></div>
+    <h2><span lang="en">It never leaves your machine.</span><span lang="zh">数据从不离开你的电脑。</span></h2>
+  </div>
+  <div class="privacy reveal">
+    <div><b><span lang="en">No network</span><span lang="zh">不联网</span></b><p><span lang="en">Glowbar makes no requests. Limits come from your own session.</span><span lang="zh">不发出任何请求，额度来自你自己的会话。</span></p></div>
     <div><b><span lang="en">No account</span><span lang="zh">无需账号</span></b><p><span lang="en">Nothing to sign up for, no keys to paste.</span><span lang="zh">不用注册，不用粘贴任何密钥。</span></p></div>
-    <div><b><span lang="en">Local cache</span><span lang="zh">本地缓存</span></b><p><span lang="en">A tiny JSON file in ~/Library/Application Support/Glowbar.</span><span lang="zh">只在 ~/Library/Application Support/Glowbar 存一个很小的 JSON。</span></p></div>
-    <div><b><span lang="en">Open source</span><span lang="zh">开源</span></b><p><span lang="en">MIT licensed. Read every line on GitHub.</span><span lang="zh">MIT 协议，每一行代码都能在 GitHub 上看到。</span></p></div>
+    <div><b><span lang="en">Local cache</span><span lang="zh">本地缓存</span></b><p><span lang="en">One tiny JSON file in Application Support.</span><span lang="zh">只在 Application Support 里存一个很小的 JSON。</span></p></div>
+    <div><b><span lang="en">Open source</span><span lang="zh">开源</span></b><p><span lang="en">MIT. Read every line on GitHub.</span><span lang="zh">MIT 协议，每一行代码都在 GitHub 上。</span></p></div>
   </div>
 </section>
 
 <section class="wrap">
-  <div class="eyebrow">FAQ</div>
-  <h2><span lang="en">Questions</span><span lang="zh">常见问题</span></h2>
-  <details><summary><span lang="en">Where do the numbers come from?</span><span lang="zh">数字从哪来？</span></summary><p><span lang="en">From the rate-limit report Claude Code already receives with each session. Glowbar reads it through the Claude Code plugin API; it does not estimate from tokens.</span><span lang="zh">来自 Claude Code 每个会话本来就会收到的额度报告。Glowbar 通过 Claude Code 插件接口读取，不是按 token 估算的。</span></p></details>
-  <details><summary><span lang="en">Does it work in the terminal?</span><span lang="zh">终端版能用吗？</span></summary><p><span lang="en">The bars are drawn by the desktop app's composer. In the terminal, ask Claude "show my usage" to get the same numbers as a card.</span><span lang="zh">用量条由桌面版的输入框绘制。在终端里可以让 Claude "显示我的用量"，得到同样的数字卡片。</span></p></details>
-  <details><summary><span lang="en">What about Codex?</span><span lang="zh">Codex 呢？</span></summary><p><span lang="en">On Codex, Glowbar is blue with the robot. It installs as a Codex plugin with a usage panel (say "open Glowbar"). Bars inside the Codex composer are available as an experimental script for Codex Script Loader; see the README.</span><span lang="zh">在 Codex 上，Glowbar 是蓝色加机器人。它可以装成 Codex 插件，提供用量面板（说"打开 Glowbar"）。Codex 输入框里的用量条目前是基于 Codex Script Loader 的实验脚本，详见 README。</span></p></details>
-  <details><summary><span lang="en">How do I uninstall?</span><span lang="zh">怎么卸载？</span></summary><p><code>claude plugin uninstall glowbar@glowbar</code></p></details>
+  <div class="reveal">
+    <div class="eyebrow">FAQ</div>
+    <h2><span lang="en">Questions</span><span lang="zh">常见问题</span></h2>
+    <details><summary><span lang="en">Where do the numbers come from?</span><span lang="zh">数字从哪来？</span></summary><p><span lang="en">From the rate-limit report Claude Code already receives with each session, read through the Claude Code plugin API. Nothing is estimated from tokens.</span><span lang="zh">来自 Claude Code 每个会话本来就会收到的额度报告，通过 Claude Code 插件接口读取，不是按 token 估算的。</span></p></details>
+    <details><summary><span lang="en">How do I open settings?</span><span lang="zh">怎么打开设置？</span></summary><p><span lang="en">Double-click the mascot, right-click and choose Glowbar settings, click ⚙ on the usage card, or run /glowbar.</span><span lang="zh">双击吉祥物、右键选"Glowbar 设置"、点用量卡片上的 ⚙，或输入 /glowbar。</span></p></details>
+    <details><summary><span lang="en">Does it work in the terminal?</span><span lang="zh">终端版能用吗？</span></summary><p><span lang="en">The bars are drawn by the desktop app's composer. In the terminal, ask Claude "show my usage" for the same numbers.</span><span lang="zh">用量条由桌面版的输入框绘制。在终端里可以让 Claude "显示我的用量"，得到同样的数字。</span></p></details>
+    <details><summary><span lang="en">How do I uninstall?</span><span lang="zh">怎么卸载？</span></summary><p><code>claude plugin uninstall glowbar@glowbar</code></p></details>
+  </div>
 </section>
 
 <section class="final wrap">
-  <h2><span lang="en">Give your composer a glow.</span><span lang="zh">让输入框亮起来。</span></h2>
-  <div class="cta"><a class="btn primary" href="#install"><span lang="en">Install Glowbar</span><span lang="zh">安装 Glowbar</span></a><a class="btn" href="https://github.com/LucasYanzy/glowbar"><span lang="en">Star on GitHub</span><span lang="zh">在 GitHub 上 Star</span></a></div>
+  <h2 class="reveal"><span lang="en">Give your composer a glow.</span><span lang="zh">让输入框亮起来。</span></h2>
+  <div class="cta reveal"><a class="btn primary" href="#install"><span lang="en">Install Glowbar</span><span lang="zh">安装 Glowbar</span> →</a><a class="btn" href="https://github.com/LucasYanzy/glowbar">★ <span lang="en">Star on GitHub</span><span lang="zh">在 GitHub 上 Star</span></a></div>
 </section>
+</main>
 
-<footer><div class="wrap"><span>Glowbar · MIT</span><span><span lang="en">Not affiliated with Anthropic or OpenAI.</span><span lang="zh">与 Anthropic、OpenAI 无关联。</span></span></div></footer>
+<footer><div class="wrap"><span>Glowbar · MIT · <a href="https://github.com/LucasYanzy/glowbar">GitHub</a></span><span><span lang="en">Not affiliated with Anthropic or OpenAI.</span><span lang="zh">与 Anthropic、OpenAI 无关联。</span></span></div></footer>
 
-<script src="demo.js"></script>
+<script src="sprites.js"></script>
+<script src="site.js"></script>
 </body>
 </html>
