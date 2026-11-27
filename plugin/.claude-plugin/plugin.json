@@ -3,7 +3,7 @@
   "author": {
     "name": "XC Usage"
   },
-  "version": "2.7.0",
+  "version": "2.7.1",
   "description": "沿 Claude Code 输入框上沿显示 5 小时和每周用量。",
   "mcpServers": "./.claude-mcp.json",
   "types": "./types/index.d.ts",

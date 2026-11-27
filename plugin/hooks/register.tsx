@@ -216,11 +216,13 @@ export const register: Register = (on, options) => {
     ];
     const hoverBottom = Math.max(0, edgeOffset);
     const tooltipBottom = Math.max(0.48, 0.38 + edgeOffset + 1.08 * scale);
-    // Two one-line rows inside a rounded border.
-    const tooltipHeight = 4.3;
-    const tooltipWidth = Math.min(46, width);
-    const meter = 12;
-    const canShowDetails = tooltipWidth >= 46 && floatRows >= tooltipBottom + tooltipHeight;
+    // Two one-line rows. The desktop draws the border outside these cells, so the
+    // height is just the rows plus padding. CJK text is two columns per glyph:
+    // label 3 + meter 10 + usage 10 + gap 2 + reset up to 21 + padding 2 = 48.
+    const tooltipHeight = 2.5;
+    const tooltipWidth = Math.min(50, width);
+    const meter = 10;
+    const canShowDetails = tooltipWidth >= 50 && floatRows >= tooltipBottom + tooltipHeight;
 
     return (
       <Box width={0} height={0}>

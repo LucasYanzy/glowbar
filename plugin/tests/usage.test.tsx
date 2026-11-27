@@ -69,7 +69,7 @@ test('the desktop adds two independently expiring fills at the composer edge', a
   expect(await ui.find({ type: 'Text', text: /^\d+\/\d+ 周. \d\d:\d\d 重置$/ })).toBeDefined();
   // Both windows stack as one compact row each.
   expect((await ui.find({ key: 'usage-details' }))?.props).toMatchObject({
-    flexDirection: 'column', width: 46, height: 4.3,
+    flexDirection: 'column', width: 50, height: 2.5,
   });
   await ui.pointer({ type: 'leave', x: 1, y: 0, in: 'usage-hover' });
   await clock.advance(120);
