@@ -8,7 +8,7 @@ const { createInterface } = require('node:readline');
 
 const fiveHours = 300;
 const oneWeek = 10080;
-const cacheDir = process.env.XC_USAGE_CACHE_DIR || join(homedir(), 'Library', 'Application Support', 'XC Usage');
+const cacheDir = process.env.GLOWBAR_CACHE_DIR || join(homedir(), 'Library', 'Application Support', 'Glowbar');
 
 function quota(duration, used, reset) {
   if (!Number.isSafeInteger(duration) || duration <= 0 || !Number.isFinite(used)) return null;
@@ -81,7 +81,7 @@ async function cacheWrite(provider, snapshot) {
 const extraPath = [join(homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'];
 const path = [process.env.PATH, ...extraPath].filter(Boolean).join(delimiter);
 const candidates = [...new Set([
-  process.env.XC_USAGE_CODEX,
+  process.env.GLOWBAR_CODEX,
   ...path.split(delimiter).filter(Boolean).map(folder => join(folder, 'codex')),
   '/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex',
   '/Applications/Codex.app/Contents/Resources/codex',
@@ -132,7 +132,7 @@ function askCodex(executable) {
           ? 'sign-in' : 'unavailable');
       }
     });
-    send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'xc_usage', version: '2.0.0' } } });
+    send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'glowbar', version: '2.0.0' } } });
   });
 }
 

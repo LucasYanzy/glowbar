@@ -9,20 +9,20 @@ const { createInterface } = require('node:readline');
 const plugin = join(__dirname, '..', 'plugin', 'server');
 
 test('each host reads only its own quotas and serves its own interactive resource', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'xc-usage-test-'));
+  const dir = await mkdtemp(join(tmpdir(), 'glowbar-test-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const reset = Math.floor(Date.now() / 1000) + 3600;
   const fake = join(dir, 'codex');
   await writeFile(fake, [
     '#!/bin/sh',
-    'touch "$XC_USAGE_CACHE_DIR/codex-started"',
+    'touch "$GLOWBAR_CACHE_DIR/codex-started"',
     'IFS= read -r line',
     'echo \'{"id":1,"result":{}}\'',
     'IFS= read -r line',
     'IFS= read -r line',
     'echo \'{"id":2,"result":{"rateLimitsByLimitId":{"codex":{"primary":{"windowDurationMins":10080,"usedPercent":55,"resetsAt":' + reset + '},"secondary":{"windowDurationMins":300,"usedPercent":39,"resetsAt":' + reset + '}}}}}\'',
   ].join('\n'), { mode: 0o700 });
-  const env = { ...process.env, XC_USAGE_CACHE_DIR: dir, XC_USAGE_CODEX: fake };
+  const env = { ...process.env, GLOWBAR_CACHE_DIR: dir, GLOWBAR_CODEX: fake };
   const capture = spawnSync(process.execPath, [join(plugin, 'capture.cjs')], { env, input: JSON.stringify({
     session_id: 'must-not-be-stored',
     rate_limits: { five_hour: { used_percentage: 0, resets_at: reset }, seven_day: { used_percentage: 42 } },

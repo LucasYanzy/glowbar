@@ -4,7 +4,7 @@ const now = new Date('2026-11-25T15:00:00Z').getTime();
 const later = '2026-11-25T17:25:00Z';
 const week = '2026-11-28T01:00:00Z';
 const prompt = {
-  plugin: 'xc-usage', surface: 'desktop', component: 'BesidePrompt',
+  plugin: 'glowbar', surface: 'desktop', component: 'BesidePrompt',
   props: { isWorking: false, maxColumns: 12, floatColumns: 110, floatRows: 12, view: {} },
 } as const;
 const abovePrompt = {
@@ -152,7 +152,7 @@ test('clicking the firefly opens settings that persist and apply', {
   await ui.pointer({ type: 'up', x: 1, y: 0, button: 'left', in: 'mascot' });
   expect(await ui.find({ key: 'settings' })).toBeDefined();
   expect((await ui.find({ key: 'settings-card' }))?.props).toMatchObject({
-    props: { title: 'XC Usage · Settings' },
+    props: { title: 'Glowbar · Settings' },
   });
   // Chips sit at column 10 onward, one row per setting below the title.
   const click = async (x: number, y: number) => {
@@ -169,7 +169,7 @@ test('clicking the firefly opens settings that persist and apply', {
   expect(await ui.find({ key: 'mascot' })).toBeUndefined();
   // Language row (y 5.2): System 10–17, 中文 19–24.
   await click(20, 5);
-  expect((await ui.find({ key: 'settings-card' }))?.props).toMatchObject({ props: { title: 'XC Usage · 设置' } });
+  expect((await ui.find({ key: 'settings-card' }))?.props).toMatchObject({ props: { title: 'Glowbar · 设置' } });
   // ✕ at the title row's right end.
   await click(41, 0);
   expect(await ui.find({ key: 'settings' })).toBeUndefined();

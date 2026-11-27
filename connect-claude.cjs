@@ -44,11 +44,11 @@ async function main() {
   let mode = 0o600;
   if (original !== null) {
     mode = (await fs.stat(path)).mode & 0o777;
-    const backup = join(dirname(path), 'settings.xc-usage-' + id + '.backup.json');
+    const backup = join(dirname(path), 'settings.glowbar-' + id + '.backup.json');
     await fs.writeFile(backup, original, { flag: 'wx', mode: 0o600 });
     console.log('原设置已备份到 ' + backup);
   }
-  const temporary = join(dirname(path), '.settings.xc-usage-' + id + '.tmp');
+  const temporary = join(dirname(path), '.settings.glowbar-' + id + '.tmp');
   try {
     await fs.writeFile(temporary, JSON.stringify(config, null, 2) + '\n', { flag: 'wx', mode });
     await fs.rename(temporary, path);

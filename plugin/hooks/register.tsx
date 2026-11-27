@@ -7,7 +7,7 @@ import { resolveLanguage, restore, seed, sizes, strings } from './settings';
 import type { Settings } from './settings';
 import type { SettingsRow } from './settings-card';
 
-const display = atom({ plugin: 'xc-usage', key: 'display' } as const, {
+const display = atom({ plugin: 'glowbar', key: 'display' } as const, {
   now: 0, claude: waiting,
 } satisfies Display);
 const shell = 'PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"; export PATH; exec node "$1"';
@@ -74,9 +74,9 @@ async function refresh($: EngineInterface, session: Session) {
   try {
     session.lastRefresh = await $.clock.now();
     const response = await $.process.run([
-      '/bin/sh', '-c', shell, 'xc-usage', `${$.plugin.root}/server/mod-snapshot.cjs`,
+      '/bin/sh', '-c', shell, 'glowbar', `${$.plugin.root}/server/mod-snapshot.cjs`,
     ], { stdin: JSON.stringify(toStatusLine(snapshot ?? [])), timeoutMs: 15_000 });
-    if (response.exitCode !== 0) throw new Error('XC Usage quota helper failed');
+    if (response.exitCode !== 0) throw new Error('Glowbar quota helper failed');
     const received = JSON.parse(response.stdout) as Pick<Display, 'claude'> & { saved: boolean };
     if (received.saved && session.capture === snapshot) session.capture = undefined;
     if (!session.active) return;
@@ -156,7 +156,7 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     const result = await next(e);
-    await $.command.register({ name: 'xc-usage', description: 'XC Usage settings · 设置' }).catch(() => undefined);
+    await $.command.register({ name: 'glowbar', description: 'Glowbar settings · 设置' }).catch(() => undefined);
     if (e.surface === 'desktop') await start($, session);
     return result;
   });
@@ -198,29 +198,29 @@ export const register: Register = (on, options) => {
     return next(e);
   });
 
-  on('command.run', { command: 'xc-usage' }, async ($, e, next) => {
+  on('command.run', { command: 'glowbar' }, async ($, e, next) => {
     session.settingsOpen = true;
     session.hovering = false;
     $.ui.invalidate('ui.render');
     return { text: resolveLanguage(session.settings.language) === 'zh'
-      ? '已打开 XC Usage 设置（输入框右上角）。' : 'Opened XC Usage settings above the prompt.' };
+      ? '已打开 Glowbar 设置（输入框右上角）。' : 'Opened Glowbar settings above the prompt.' };
   });
 
   on('ui.message', async ($, e, next) => {
-    const patch = typeof e.data === 'string' && e.data.startsWith('xc-usage:set:')
-      ? patches[e.data.slice('xc-usage:set:'.length)] : undefined;
+    const patch = typeof e.data === 'string' && e.data.startsWith('glowbar:set:')
+      ? patches[e.data.slice('glowbar:set:'.length)] : undefined;
     if (session.active && e.surface === 'desktop' && patch) {
       await change($, session, patch);
       return {};
     }
-    if (session.active && e.surface === 'desktop' && e.data === 'xc-usage:settings') {
+    if (session.active && e.surface === 'desktop' && e.data === 'glowbar:settings') {
       session.settingsOpen = !session.settingsOpen;
       session.hovering = false;
       $.ui.invalidate('ui.render');
       return {};
     }
-    const entered = e.data === 'xc-usage:enter';
-    if (!session.active || e.surface !== 'desktop' || (!entered && e.data !== 'xc-usage:leave')) {
+    const entered = e.data === 'glowbar:enter';
+    if (!session.active || e.surface !== 'desktop' || (!entered && e.data !== 'glowbar:leave')) {
       return next(e);
     }
     session.hoverTimer?.cancel();
@@ -365,7 +365,7 @@ export const register: Register = (on, options) => {
             borderStyle="round" borderColor="#533d31" paddingX={1} paddingY={0.2}>
             <Client key="settings-card" module="./settings-card.ts" width={settingsWidth - 2}
               height={settingsHeight - 0.4}
-              props={{ title: `XC Usage · ${t.settings}`, rows, pitch: settingsPitch, width: settingsWidth - 2 }} />
+              props={{ title: `Glowbar · ${t.settings}`, rows, pitch: settingsPitch, width: settingsWidth - 2 }} />
           </Box>
         )}
       </Box>

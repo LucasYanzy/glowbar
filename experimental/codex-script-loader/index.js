@@ -16,93 +16,93 @@ const hoverDelay = 240;
 const defaults = { size: 'medium', motion: true, rounded: true };
 const sizes = { off: '关闭', small: '小', medium: '中', large: '大' };
 const sheet = `
-  [data-xc-usage-position] { position: relative; }
-  .xc-usage-edge {
+  [data-glowbar-position] { position: relative; }
+  .glowbar-edge {
     position: absolute; inset-inline: 0; top: 0; height: 0; z-index: 1;
     pointer-events: none; outline: none;
   }
-  .xc-usage-hit { position: absolute; inset-inline: 0; top: -2px; height: 10px; pointer-events: auto; }
-  .xc-usage-edge:focus-visible .xc-usage-hit { outline: 1px solid #539dfa; outline-offset: 2px; }
-  .xc-usage-contour { position: absolute; display: block; }
-  .xc-usage-pet {
+  .glowbar-hit { position: absolute; inset-inline: 0; top: -2px; height: 10px; pointer-events: auto; }
+  .glowbar-edge:focus-visible .glowbar-hit { outline: 1px solid #539dfa; outline-offset: 2px; }
+  .glowbar-contour { position: absolute; display: block; }
+  .glowbar-pet {
     position: absolute; top: auto; left: auto; bottom: 2px; right: var(--xc-pet-inset, 16px);
     z-index: 1; width: 26px; height: 22px; border: 0; padding: 0; border-radius: 5px;
     background: transparent; cursor: pointer; appearance: none; pointer-events: auto;
   }
-  .xc-usage-pet[hidden] { display: none; }
-  .xc-usage-pet[data-size="small"] { scale: .78; transform-origin: bottom right; }
-  .xc-usage-pet[data-size="large"] { scale: 1.22; transform-origin: bottom right; }
-  .xc-usage-pet:focus-visible { outline: 1px solid #7abcff; outline-offset: 2px; }
-  .xc-usage-robot {
+  .glowbar-pet[hidden] { display: none; }
+  .glowbar-pet[data-size="small"] { scale: .78; transform-origin: bottom right; }
+  .glowbar-pet[data-size="large"] { scale: 1.22; transform-origin: bottom right; }
+  .glowbar-pet:focus-visible { outline: 1px solid #7abcff; outline-offset: 2px; }
+  .glowbar-robot {
     position: absolute; width: 18px; height: 15px; left: 4px; bottom: 3px;
     background: #5d9aee; border-radius: 5px;
     box-shadow: -2px 2px 0 -1px #4381d6, 2px 2px 0 -1px #4381d6, inset 0 -2px #3674cb, inset 0 1px #a2cbff;
     transform-origin: 50% 100%;
   }
-  .xc-usage-robot::before, .xc-usage-robot::after { content: ''; position: absolute; }
-  .xc-usage-robot::before {
+  .glowbar-robot::before, .glowbar-robot::after { content: ''; position: absolute; }
+  .glowbar-robot::before {
     width: 12px; height: 2px; bottom: -1px; left: 3px; border-radius: 0 0 2px 2px; background: #4786dd;
   }
-  .xc-usage-robot::after {
+  .glowbar-robot::after {
     width: 4px; height: 3px; top: -2px; left: 7px; border-radius: 2px 2px 0 0; background: #8fc0ff;
   }
-  .xc-usage-robot-face {
+  .glowbar-robot-face {
     position: absolute; inset: 3px 3px 3px; border-radius: 3px; background: #182c53;
     display: grid; place-items: center; color: #cdefff; font: 700 8px/1 monospace;
   }
-  .xc-usage-pet[data-pose="typing"] .xc-usage-robot { animation: xc-usage-nod 230ms ease-out; }
-  .xc-usage-pet[data-pose="working"] .xc-usage-robot-face { color: #a6ddff; }
-  .xc-usage-pet[data-pose="hello"] .xc-usage-robot { animation: xc-usage-wave 320ms ease-out; }
-  .xc-usage-pet:is([data-pose="send"], [data-pose="done"]) .xc-usage-robot {
-    animation: xc-usage-hop 420ms cubic-bezier(.2,.7,.35,1);
+  .glowbar-pet[data-pose="typing"] .glowbar-robot { animation: glowbar-nod 230ms ease-out; }
+  .glowbar-pet[data-pose="working"] .glowbar-robot-face { color: #a6ddff; }
+  .glowbar-pet[data-pose="hello"] .glowbar-robot { animation: glowbar-wave 320ms ease-out; }
+  .glowbar-pet:is([data-pose="send"], [data-pose="done"]) .glowbar-robot {
+    animation: glowbar-hop 420ms cubic-bezier(.2,.7,.35,1);
   }
-  .xc-usage-pet[data-pose="done"] .xc-usage-robot-face { color: #fff; }
-  @keyframes xc-usage-nod { 45% { transform: translateY(1px) scaleY(.84); } }
-  @keyframes xc-usage-wave { 32% { transform: rotate(-12deg); } 70% { transform: rotate(8deg); } }
-  @keyframes xc-usage-hop { 34% { transform: translateY(-5px); } 70% { transform: scaleY(.86); } }
-  .xc-usage-edge-track {
+  .glowbar-pet[data-pose="done"] .glowbar-robot-face { color: #fff; }
+  @keyframes glowbar-nod { 45% { transform: translateY(1px) scaleY(.84); } }
+  @keyframes glowbar-wave { 32% { transform: rotate(-12deg); } 70% { transform: rotate(8deg); } }
+  @keyframes glowbar-hop { 34% { transform: translateY(-5px); } 70% { transform: scaleY(.86); } }
+  .glowbar-edge-track {
     position: absolute; width: 1px; height: 1px; clip-path: inset(50%);
   }
-  .xc-usage-tooltip {
+  .glowbar-tooltip {
     position: fixed; z-index: 1000; pointer-events: none; box-sizing: border-box;
     width: min(248px, calc(100vw - 16px)); padding: 11px 12px 4px;
     background: #f8f9fb; color: #202636; border: 1px solid #dce1ea;
     border-radius: 12px; box-shadow: 0 6px 22px #10142026;
     font: 12px/1.45 system-ui, sans-serif; font-variant-numeric: tabular-nums;
   }
-  .xc-usage-tooltip[hidden] { display: none; }
-  .xc-usage-tooltip-title { font-weight: 650; }
-  .xc-usage-tooltip-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 9px 0; }
-  .xc-usage-tooltip-row + .xc-usage-tooltip-row { border-top: 1px solid #dce1ea; }
-  .xc-usage-tooltip-name, .xc-usage-tooltip-value { font-weight: 600; }
-  .xc-usage-tooltip-name { display: flex; align-items: center; gap: 6px; }
-  .xc-usage-tooltip-name::before {
+  .glowbar-tooltip[hidden] { display: none; }
+  .glowbar-tooltip-title { font-weight: 650; }
+  .glowbar-tooltip-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 9px 0; }
+  .glowbar-tooltip-row + .glowbar-tooltip-row { border-top: 1px solid #dce1ea; }
+  .glowbar-tooltip-name, .glowbar-tooltip-value { font-weight: 600; }
+  .glowbar-tooltip-name { display: flex; align-items: center; gap: 6px; }
+  .glowbar-tooltip-name::before {
     content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--xc-blue);
   }
-  .xc-usage-tooltip-value { text-align: right; }
-  .xc-usage-tooltip-used, .xc-usage-tooltip-reset { color: #55627a; font-size: 11px; font-weight: 400; }
-  .xc-usage-tooltip-used:not(:empty) { margin-inline-start: 7px; }
-  .xc-usage-tooltip-reset, .xc-usage-tooltip-meter { grid-column: 1 / -1; }
-  .xc-usage-tooltip-meter {
+  .glowbar-tooltip-value { text-align: right; }
+  .glowbar-tooltip-used, .glowbar-tooltip-reset { color: #55627a; font-size: 11px; font-weight: 400; }
+  .glowbar-tooltip-used:not(:empty) { margin-inline-start: 7px; }
+  .glowbar-tooltip-reset, .glowbar-tooltip-meter { grid-column: 1 / -1; }
+  .glowbar-tooltip-meter {
     height: 3px; border-radius: 3px; overflow: hidden;
     background: color-mix(in srgb, var(--xc-blue) 23%, transparent);
   }
-  .xc-usage-tooltip-meter::after {
+  .glowbar-tooltip-meter::after {
     content: ''; display: block; height: 100%; width: var(--xc-used, 0%);
     border-radius: inherit; background: var(--xc-blue);
   }
-  .xc-usage-tooltip-row[data-level="waiting"] .xc-usage-tooltip-meter { display: none; }
-  .xc-usage-settings { display: grid; gap: 14px; }
-  .xc-usage-settings label { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 34px; }
-  .xc-usage-settings select { font: inherit; color: inherit; border: 1px solid #8792a359; border-radius: 6px; padding: 3px 8px; }
-  .xc-usage-settings input { accent-color: #5198e8; }
+  .glowbar-tooltip-row[data-level="waiting"] .glowbar-tooltip-meter { display: none; }
+  .glowbar-settings { display: grid; gap: 14px; }
+  .glowbar-settings label { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 34px; }
+  .glowbar-settings select { font: inherit; color: inherit; border: 1px solid #8792a359; border-radius: 6px; padding: 3px 8px; }
+  .glowbar-settings input { accent-color: #5198e8; }
   @media (prefers-color-scheme: dark) {
-    .xc-usage-tooltip { background: #21252d; color: #f0f3f8; border-color: #3b4352; box-shadow: 0 6px 22px #0006; }
-    .xc-usage-tooltip-row + .xc-usage-tooltip-row { border-color: #3b4352; }
-    .xc-usage-tooltip-used, .xc-usage-tooltip-reset { color: #a8b4ca; }
+    .glowbar-tooltip { background: #21252d; color: #f0f3f8; border-color: #3b4352; box-shadow: 0 6px 22px #0006; }
+    .glowbar-tooltip-row + .glowbar-tooltip-row { border-color: #3b4352; }
+    .glowbar-tooltip-used, .glowbar-tooltip-reset { color: #a8b4ca; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .xc-usage-pet .xc-usage-robot { animation: none !important; }
+    .glowbar-pet .glowbar-robot { animation: none !important; }
   }
 `;
 
@@ -207,47 +207,47 @@ function start(api) {
   const css = document.createElement('style');
   css.textContent = sheet;
   document.head.append(css);
-  const edge = element('div', 'xc-usage-edge');
-  const hit = element('div', 'xc-usage-hit');
-  const canvas = element('canvas', 'xc-usage-contour');
+  const edge = element('div', 'glowbar-edge');
+  const hit = element('div', 'glowbar-hit');
+  const canvas = element('canvas', 'glowbar-contour');
   canvas.setAttribute('aria-hidden', 'true');
   const ctx = canvas.getContext('2d');
   edge.append(hit, canvas);
-  const tooltip = element('div', 'xc-usage-tooltip');
-  tooltip.id = 'xc-usage-composer-tooltip';
+  const tooltip = element('div', 'glowbar-tooltip');
+  tooltip.id = 'glowbar-composer-tooltip';
   tooltip.hidden = true;
   tooltip.setAttribute('role', 'tooltip');
-  tooltip.append(element('div', 'xc-usage-tooltip-title', 'Codex 用量'));
+  tooltip.append(element('div', 'glowbar-tooltip-title', 'Codex 用量'));
   edge.tabIndex = 0;
   edge.setAttribute('role', 'group');
   edge.setAttribute('aria-label', 'Codex 用量');
   edge.setAttribute('aria-describedby', tooltip.id);
-  const mascot = element('button', 'xc-usage-pet');
+  const mascot = element('button', 'glowbar-pet');
   mascot.type = 'button';
   mascot.setAttribute('aria-label', '小机器人，查看 Codex 用量');
   mascot.setAttribute('aria-describedby', tooltip.id);
-  const robot = element('span', 'xc-usage-robot');
+  const robot = element('span', 'glowbar-robot');
   robot.setAttribute('aria-hidden', 'true');
-  const robotFace = element('span', 'xc-usage-robot-face');
+  const robotFace = element('span', 'glowbar-robot-face');
   robot.append(robotFace);
   mascot.append(robot);
   edge.append(mascot);
   const bars = tracks.map(({ duration, name, label, colors }) => {
-    const bar = element('div', 'xc-usage-edge-track');
+    const bar = element('div', 'glowbar-edge-track');
     bar.dataset.window = duration;
     bar.setAttribute('role', 'progressbar');
     bar.setAttribute('aria-label', `Codex ${name}用量`);
     edge.append(bar);
-    const row = element('div', 'xc-usage-tooltip-row');
+    const row = element('div', 'glowbar-tooltip-row');
     row.dataset.window = duration;
-    const value = element('span', 'xc-usage-tooltip-value');
+    const value = element('span', 'glowbar-tooltip-value');
     const remaining = element('span', '');
-    const used = element('span', 'xc-usage-tooltip-used');
+    const used = element('span', 'glowbar-tooltip-used');
     value.append(remaining, used);
-    const meter = element('div', 'xc-usage-tooltip-meter');
+    const meter = element('div', 'glowbar-tooltip-meter');
     meter.setAttribute('aria-hidden', 'true');
-    const reset = element('div', 'xc-usage-tooltip-reset');
-    row.append(element('span', 'xc-usage-tooltip-name', label), value, meter, reset);
+    const reset = element('div', 'glowbar-tooltip-reset');
+    row.append(element('span', 'glowbar-tooltip-name', label), value, meter, reset);
     tooltip.append(row);
     return { duration, bar, row, remaining, usedLabel: used, reset, colors, used: null };
   });
@@ -282,7 +282,7 @@ function start(api) {
   }
 
   function renderSettings(root) {
-    const form = element('div', 'xc-usage-settings');
+    const form = element('div', 'glowbar-settings');
     const selection = document.createElement('select');
     for (const [value, label] of Object.entries(sizes)) {
       selection.add(new Option(label, value));
@@ -427,7 +427,7 @@ function start(api) {
     setPose('idle');
     edge.remove();
     tooltip.remove();
-    positioned?.removeAttribute('data-xc-usage-position');
+    positioned?.removeAttribute('data-glowbar-position');
     positioned = undefined;
   }
 
@@ -445,7 +445,7 @@ function start(api) {
     if (composer) {
       const style = getComputedStyle(composer);
       if (style.position === 'static') {
-        composer.setAttribute('data-xc-usage-position', '');
+        composer.setAttribute('data-glowbar-position', '');
         positioned = composer;
       }
       composer.append(edge);
@@ -505,7 +505,7 @@ function start(api) {
     draw();
     if (document.hidden || !composer || pendingId || Date.now() - lastRequest < refreshInterval) return;
     lastRequest = Date.now();
-    const id = 'xc-usage/' + crypto.randomUUID();
+    const id = 'glowbar/' + crypto.randomUUID();
     pendingId = id;
     const clearRequest = () => {
       if (pendingId === id) pendingId = undefined;
@@ -584,7 +584,7 @@ function start(api) {
   const interval = setInterval(refresh, refreshInterval);
   // Expiry can happen between polls and the two windows reset independently.
   const expiryClock = setInterval(draw, 15_000);
-  const settingsPage = api?.settings?.registerPage({ id: 'main', title: 'XC Usage', render: renderSettings });
+  const settingsPage = api?.settings?.registerPage({ id: 'main', title: 'Glowbar', render: renderSettings });
   setAppearance();
   mount();
 

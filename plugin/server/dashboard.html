@@ -2,7 +2,7 @@
 <html lang="zh-Hans">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>XC Usage</title>
+<title>Glowbar</title>
 <style>
   :root {
     color-scheme: light dark;
@@ -84,7 +84,7 @@
 </style>
 <main data-provider="claude">
   <header>
-    <h1 id="title">XC Usage</h1>
+    <h1 id="title">Glowbar</h1>
     <button id="refresh" disabled>刷新</button>
   </header>
   <div class="dashboard">
@@ -103,7 +103,7 @@
   <p id="notice" role="status">等待额度数据…</p>
 </main>
 <script>
-  const tool = 'xc_usage_get';
+  const tool = 'glowbar_get';
   const main = document.querySelector('main');
   const details = document.getElementById('details');
   const rows = document.getElementById('detail-rows');
@@ -253,7 +253,7 @@
   update(window.openai?.toolOutput);
 
   if (window.parent !== window) {
-    rpc('ui/initialize', { protocolVersion: '2026-01-26', appInfo: { name: 'XC Usage', version: '2.2.1' },
+    rpc('ui/initialize', { protocolVersion: '2026-01-26', appInfo: { name: 'Glowbar', version: '2.2.1' },
       appCapabilities: {} }).then(() => {
         ready = true;
         notify('ui/notifications/initialized');

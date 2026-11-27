@@ -9,8 +9,8 @@ if ! command -v node >/dev/null 2>&1; then
   printf '%s\n' '需要 Node.js 22 或更新版本。' >&2
   exit 1
 fi
-if [[ ! -f "$loader_dir/src/cli.mjs" || ! -f "$loader_dir/runtime/scripts/local.xc-usage.composer/manifest.json" ]]; then
-  printf '%s\n' '找不到 XC Usage 的本地加载环境。请从项目目录运行此文件。' >&2
+if [[ ! -f "$loader_dir/src/cli.mjs" || ! -f "$loader_dir/runtime/scripts/local.glowbar.composer/manifest.json" ]]; then
+  printf '%s\n' '找不到 Glowbar 的本地加载环境。请从项目目录运行此文件。' >&2
   exit 1
 fi
 

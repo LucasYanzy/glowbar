@@ -1,10 +1,10 @@
 {
-  "name": "xc-usage",
+  "name": "glowbar",
   "version": "2.2.1",
   "description": "查看本机 Codex 的订阅额度与重置时间。",
   "skills": "./codex-skills/",
   "interface": {
-    "displayName": "XC Usage",
+    "displayName": "Glowbar",
     "shortDescription": "Codex 订阅额度",
     "longDescription": "查看蓝色 5h、1w 用量双环及悬停详情。面板边缘随 5h 用量变化。",
     "category": "Productivity",

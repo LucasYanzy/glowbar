@@ -10,7 +10,7 @@ async function main() {
     snapshot = fromClaude(JSON.parse(input.toString('utf8')));
     if (snapshot) await cacheWrite('claude', snapshot);
   } catch (error) {
-    process.stderr.write('XC Usage: ' + error.message + '\n');
+    process.stderr.write('Glowbar: ' + error.message + '\n');
   }
 
   const prior = process.argv[2];
@@ -23,7 +23,7 @@ async function main() {
       const label = window.duration === 300 ? '5h' : '1w';
       return label + ' ' + Math.round(window.used) + '%';
     });
-    process.stdout.write('XC Usage | ' + parts.join(' / ') + '\n');
+    process.stdout.write('Glowbar | ' + parts.join(' / ') + '\n');
   }
 }
 

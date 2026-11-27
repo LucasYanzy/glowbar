@@ -1,7 +1,7 @@
 declare module 'claude-code' {
-  type XcUsageQuota = { duration: number; used: number; reset: number | null };
-  type XcUsageProvider = { state: string; windows: XcUsageQuota[] };
+  type GlowbarQuota = { duration: number; used: number; reset: number | null };
+  type GlowbarProvider = { state: string; windows: GlowbarQuota[] };
   interface PluginState {
-    'xc-usage': { display: { now: number; claude: XcUsageProvider } };
+    'glowbar': { display: { now: number; claude: GlowbarProvider } };
   }
 }

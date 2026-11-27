@@ -19,10 +19,10 @@ const firefly: ClientModule<MascotProps, boolean> = ({ pose, scale, motion, leve
   surface.onPointer(event => {
     if (event.type === 'enter' || event.type === 'leave') {
       if (animated) surface.setState(event.type === 'enter');
-      surface.post(event.type === 'enter' ? 'xc-usage:enter' : 'xc-usage:leave');
+      surface.post(event.type === 'enter' ? 'glowbar:enter' : 'glowbar:leave');
     }
     // A click on the firefly opens and closes the settings card.
-    if (event.type === 'up') surface.post('xc-usage:settings');
+    if (event.type === 'up') surface.post('glowbar:settings');
   });
   // A column and a line have different pixel sizes. Keep the sprite's pixels square.
   const column = 0.155 * scale;

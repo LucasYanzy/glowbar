@@ -13,12 +13,12 @@ const cells = (text: string) => [...text].reduce((n, ch) => n + ((ch.codePointAt
 const labelColumns = 10;
 
 function layout({ rows, pitch, width }: CardProps): Hit[] {
-  const hits: Hit[] = [{ message: 'xc-usage:settings', x: width - 3, y: 0, columns: 3 }];
+  const hits: Hit[] = [{ message: 'glowbar:settings', x: width - 3, y: 0, columns: 3 }];
   rows.forEach((row, index) => {
     let x = labelColumns;
     for (const choice of row.choices) {
       const columns = cells(choice.label) + 2;
-      hits.push({ message: `xc-usage:set:${row.id}:${choice.value}`, x, y: (index + 1) * pitch, columns });
+      hits.push({ message: `glowbar:set:${row.id}:${choice.value}`, x, y: (index + 1) * pitch, columns });
       x += columns + 1;
     }
   });
@@ -50,7 +50,7 @@ const settingsCard: ClientModule<CardProps, string | null> = (props, surface) =>
     Box({ key: 'title', position: 'absolute', left: 0, top: 0, width: props.width - 4, height: 1,
       children: [Text({ color: '#f9eee6', bold: true, wrap: 'truncate', children: props.title })] }),
     Box({ key: 'close', position: 'absolute', left: props.width - 3, top: 0, width: 3, height: 1,
-      justifyContent: 'center', backgroundColor: hovered === 'xc-usage:settings' ? '#4a3f38' : undefined,
+      justifyContent: 'center', backgroundColor: hovered === 'glowbar:settings' ? '#4a3f38' : undefined,
       children: [Text({ color: '#c8b6aa', children: '✕' })] }),
   ];
   let index = 1;

@@ -6,12 +6,12 @@ const { getClaudeUsage, getCodexUsage } = require('./usage.cjs');
 const version = '2.2.1';
 const provider = process.argv[2] === 'codex' ? 'codex' : 'claude';
 const name = provider === 'codex' ? 'Codex' : 'Claude';
-const uri = `ui://xc-usage/${provider}-usage.html`;
+const uri = `ui://glowbar/${provider}-usage.html`;
 const mimeType = 'text/html;profile=mcp-app';
 const protocols = new Set(['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25', '2026-07-28']);
 const descriptor = {
-  name: 'xc_usage_get',
-  title: 'XC Usage',
+  name: 'glowbar_get',
+  title: 'Glowbar',
   description: `Show ${name} subscription quotas, 5-hour and weekly utilization, and reset times.`,
   inputSchema: {
     type: 'object',
@@ -27,7 +27,7 @@ const descriptor = {
     'openai/resultCanProduceWidget': true,
   },
 };
-const resource = { uri, name: 'XC Usage', description: `${name} usage`, mimeType };
+const resource = { uri, name: 'Glowbar', description: `${name} usage`, mimeType };
 
 function durationLabel(minutes) {
   if (minutes === 10080) return '1w';
@@ -61,7 +61,7 @@ async function dispatch(method, params) {
     case 'initialize':
       return {
         protocolVersion: protocols.has(params?.protocolVersion) ? params.protocolVersion : '2025-11-25',
-        serverInfo: { name: 'xc-usage', title: 'XC Usage', version },
+        serverInfo: { name: 'glowbar', title: 'Glowbar', version },
         capabilities: { tools: {}, resources: {} },
       };
     case 'ping': return {};
@@ -96,5 +96,5 @@ lines.on('line', async line => {
   const { id, method, params } = request;
   try { send({ id, result: await dispatch(method, params) }); }
   catch (error) { send({ id, error: { code: error.code ?? -32603,
-    message: error.code ? error.message : 'XC Usage could not complete the request.' } }); }
+    message: error.code ? error.message : 'Glowbar could not complete the request.' } }); }
 });

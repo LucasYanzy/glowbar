@@ -1,7 +1,7 @@
 {
-  "name": "xc-usage",
+  "name": "glowbar",
   "author": {
-    "name": "XC Usage"
+    "name": "Glowbar"
   },
   "version": "2.8.0",
   "description": "Claude 5h and weekly usage bars above the Claude Code composer · 输入框上方的 5 小时与每周用量条",
@@ -11,7 +11,7 @@
     "mascot": {
       "type": "string",
       "title": "Firefly size · 萤火虫大小",
-      "description": "Starting value; change it later by clicking the firefly or running /xc-usage. 初始值，之后点击萤火虫或运行 /xc-usage 修改。",
+      "description": "Starting value; change it later by clicking the firefly or running /glowbar. 初始值，之后点击萤火虫或运行 /glowbar 修改。",
       "options": [
         "Off",
         "Small",

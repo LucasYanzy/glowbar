@@ -1,7 +1,7 @@
 import type { PluginState } from 'claude-code';
 import type { Strings } from './settings';
 
-export type Display = PluginState['xc-usage']['display'];
+export type Display = PluginState['glowbar']['display'];
 export type Provider = Display['claude'];
 export type Quota = Provider['windows'][number];
 type ClaudeLimit = { kind: string; percentUsed: number; resetsAt?: string };

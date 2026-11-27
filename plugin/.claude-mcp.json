@@ -1,11 +1,11 @@
 {
   "mcpServers": {
-    "xc_usage": {
+    "glowbar": {
       "command": "/bin/sh",
       "args": [
         "-c",
         "PATH=\"$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin\"; export PATH; exec node \"$1\"",
-        "xc-usage",
+        "glowbar",
         "${CLAUDE_PLUGIN_ROOT}/server/index.cjs"
       ]
     }
