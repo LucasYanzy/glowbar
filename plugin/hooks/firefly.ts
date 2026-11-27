@@ -1,6 +1,6 @@
-import type { ClientModule } from 'claude-code';
-import type { GlowLevel, MascotProps } from './mascot-types';
-import { sprite } from './sprite';
+import type { GlowLevel } from './mascot-types';
+import type { DrawContext, Rect } from './sprite';
+import { mascot, sweat, zzz } from './sprite';
 
 // The tail glows by how much of the 5-hour window is left.
 const glow: Record<GlowLevel, { core: string; bright: string; halo?: string }> = {
@@ -10,37 +10,28 @@ const glow: Record<GlowLevel, { core: string; bright: string; halo?: string }> =
   unknown: { core: '#6a625c', bright: '#7a726c' },
 };
 
-const firefly: ClientModule<MascotProps, { frame: number; hovered: boolean }> = (props, surface) => {
-  const { frame, hovered, animated, pixel, zzz, sweat, box } = sprite(props, surface);
-  const pose = animated ? props.pose : props.pose === 'sleep' ? 'sleep' : 'idle';
+export const drawFirefly = ({ pose, level, frame, hovered, look, action, t, reaction, walking }: DrawContext): Rect[] => {
   const asleep = pose === 'sleep';
-  const busy = pose === 'working' || pose === 'typing';
-  // Hovering drifts up and down; asleep it rests on the bar.
-  const drift = asleep ? 1 : [0, 0, -1, -1, 0, 0, 1, 1][Math.floor(frame / 3) % 8];
+  const busy = pose === 'working' || pose === 'typing' || walking || action === 'dance';
+  // Floats up and down; loops higher in a dance; rests on the bar asleep.
+  const drift = asleep ? 1 : action === 'dance' ? [0, -1, -2, -1][Math.floor(t / 2) % 4] : [0, 0, -1, -1, 0, 0, 1, 1][Math.floor(frame / 3) % 8];
   const lift = pose === 'send' ? -1 : 0;
-  // Wings flutter while busy, beat slowly otherwise.
-  const wingsUp = !asleep && (busy ? frame % 2 === 0 : hovered || frame % 12 < 2);
-  // The tail pulses, and flashes when a reply lands.
-  const { core, bright, halo } = glow[props.level];
-  const pulse = asleep ? false : pose === 'done' || hovered || frame % 16 < 4;
+  const wingsUp = !asleep && (busy ? frame % 2 === 0 : hovered || action === 'wave' ? frame % 3 === 0 : frame % 12 < 2);
+  const { core, bright, halo } = glow[level];
+  const pulse = !asleep && (pose === 'done' || hovered || reaction !== null || frame % 16 < 4);
+  const blink = asleep || action === 'blink' || reaction === 'shy';
   const y = (top: number) => top + 1 + drift + lift;
-  return box([
-    pixel(6, y(wingsUp ? 0 : 1), 3, 2, '#bfb3aa'),
-    pixel(8, y(wingsUp ? 0 : 1), 3, 2, '#9d928a'),
-    ...(halo && !asleep ? [pixel(11, y(3), 5, 6, pulse ? halo : '#3f3524')] : []),
-    pixel(2, y(0), 1, 1, '#4a3a33'),
-    pixel(3, y(1), 1, 1, '#4a3a33'),
-    pixel(5, y(0), 1, 1, '#4a3a33'),
-    pixel(5, y(1), 1, 1, '#4a3a33'),
-    pixel(2, y(2), 4, 3, '#3a2c26'),
-    pixel(3, y(3), 1, asleep ? 0.5 : 1, '#f3e6dc'),
-    pixel(6, y(3), 3, 3, '#5c4337'),
-    pixel(9, y(4), 3, 3, '#6e4f3f'),
-    pixel(12, y(4), 3, 3, asleep ? '#4a433e' : pulse ? bright : core),
-    ...[6, 8, 10].map(left => pixel(left, y(6), 1, 2, '#3a2c26')),
-    ...(props.level === 'critical' && !asleep ? sweat(0, 1) : []),
-    ...(asleep ? zzz('#c8b6aa') : []),
-  ]);
+  return [
+    [6, y(wingsUp ? 0 : 1), 3, 2, '#bfb3aa'], [8, y(wingsUp ? 0 : 1), 3, 2, '#9d928a'],
+    ...(halo && !asleep ? [[11, y(3), 5, 6, pulse ? halo : '#3f3524'] as Rect] : []),
+    [2 + look, y(0), 1, 1, '#4a3a33'], [3 + look, y(1), 1, 1, '#4a3a33'], [5 + look, y(0), 1, 1, '#4a3a33'], [5, y(1), 1, 1, '#4a3a33'],
+    [2, y(2), 4, 3, '#3a2c26'], [3 + Math.max(0, look), y(3), 1, blink ? 0.5 : 1, '#f3e6dc'],
+    [6, y(3), 3, 3, '#5c4337'], [9, y(4), 3, 3, '#6e4f3f'],
+    [12, y(4), 3, 3, asleep ? '#4a433e' : pulse ? bright : core],
+    ...[6, 8, 10].map((left): Rect => [left, y(6), 1, 2, '#3a2c26']),
+    ...(level === 'critical' && !asleep ? sweat(frame, 0, 1) : []),
+    ...(asleep ? zzz(frame, '#c8b6aa') : []),
+  ];
 };
 
-export default firefly;
+export default mascot(drawFirefly);

@@ -39,7 +39,7 @@ export function seed(options: Record<string, unknown>): Settings {
   const language = options.language === 'English' ? 'en' : options.language === '中文' ? 'zh' : 'auto';
   return {
     mascot: size === 'off' ? 'none' : 'crab', size: size === 'off' ? 'medium' : size,
-    motion: options.motion !== false, bar: 'medium', inset: nearestInset(options.edgeInset), theme: 'auto', language,
+    motion: options.motion !== false, bar: 'medium', inset: nearestInset(options.edgeInset), theme: 'orange', language,
   };
 }
 

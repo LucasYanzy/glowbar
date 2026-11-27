@@ -5,7 +5,9 @@
 export type ThemeChoice = 'auto' | 'orange' | 'blue' | 'mono';
 
 export type Palette = {
-  fill: [string, string, string];   // under 60%, 60–85%, 85% and over
+  // Under 60%, 60–85%, 85% and over. Each theme stays in its own hue and gets
+  // brighter as the window fills; past 85% the bar also thickens.
+  fill: [string, string, string];
   week: [string, string, string];
   track: string;
   empty: string;
@@ -25,8 +27,8 @@ export const palettes: Record<ThemeChoice, Palette> = {
   // inverseText is the theme's own background tone (black in dark, white in
   // light), which makes an opaque card that follows the theme.
   auto: {
-    fill: ['claude', 'warning', 'error'],
-    week: ['claude', 'warning', 'error'],
+    fill: ['claude', 'claude', 'claude'],
+    week: ['claude', 'claude', 'claude'],
     track: 'subtle', empty: 'inactive',
     card: 'inverseText', border: ['inverseText', 'inactive', 'subtle', 'promptBorder'],
     text: 'text', dim: 'inactive', muted: 'subtle',
@@ -41,16 +43,16 @@ export const palettes: Record<ThemeChoice, Palette> = {
     chip: '#352d29', chipHover: '#4a3f38', chipActive: '#dd895a', chipActiveText: '#25211f',
   },
   blue: {
-    fill: ['#5b8def', '#e3a33b', '#e5534b'],
-    week: ['#7fa3e6', '#e3a33b', '#e5534b'],
+    fill: ['#4f86ec', '#6b9cf5', '#93b8ff'],
+    week: ['#6f8fcc', '#86a6e3', '#a9c3f2'],
     track: '#2a3346', empty: '#4a5163',
     card: '#1d2230', border: ['#1f2533', '#262e40', '#2e384d', '#37435c'],
     text: '#e8eefb', dim: '#aab6cc', muted: '#7d879a',
     chip: '#283044', chipHover: '#323c54', chipActive: '#5b8def', chipActiveText: '#10131b',
   },
   mono: {
-    fill: ['text', 'warning', 'error'],
-    week: ['inactive', 'warning', 'error'],
+    fill: ['inactive', 'text', 'text'],
+    week: ['subtle', 'inactive', 'text'],
     track: 'subtle', empty: 'inactive',
     card: 'inverseText', border: ['inverseText', 'inactive', 'subtle', 'promptBorder'],
     text: 'text', dim: 'inactive', muted: 'subtle',

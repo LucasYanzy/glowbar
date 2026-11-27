@@ -1,4 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing';
+import { advance, fresh } from '../hooks/sprite';
+import { palettes } from '../hooks/palette';
 
 const now = new Date('2026-11-25T15:00:00Z').getTime();
 const later = '2026-11-25T17:25:00Z';
@@ -46,8 +48,8 @@ test('the desktop adds two independently expiring fills at the composer edge', {
   const ui = await $.ui.mount(prompt);
   await clock.advance(2);
   const waiting = await ui.findAll({ type: 'Box' });
-  // Default colors are theme names, so they follow the app's light and dark themes.
-  expect([trackColor(waiting, '5h'), trackColor(waiting, '1w')]).toEqual(['inactive', 'inactive']);
+  // Claude's default look is Orange.
+  expect([trackColor(waiting, '5h'), trackColor(waiting, '1w')]).toEqual(['#6a625c', '#6a625c']);
   expect([fillWidth(waiting, '5h'), fillWidth(waiting, '1w')]).toEqual([0, 0]);
 
   await $.session.measure({ context: { window: 50 }, changed: ['rateLimits'], rateLimits: [
@@ -61,22 +63,23 @@ test('the desktop adds two independently expiring fills at the composer edge', {
   expect(Boolean(cell)).toBe(true);
   expect(['5h', '1w'].map(label => bar(boxes, label)).map(box => [box?.bottom, box?.right, box?.width, box?.height]))
     .toEqual([[-0.025, 2.8, 82.1, 0.09], [0.13, 2.8, 82.1, 0.12]]);
-  // The ends taper: the outermost segment is a third of the bar's height.
-  const outer = parts(boxes, '5h', 'fill')[0]?.props;
-  expect(Number(outer?.height).toFixed(4)).toBe((0.09 * 0.35).toFixed(4));
+  // The ends taper over six steps: the outermost is an eighth of the bar's height.
+  const fills5 = parts(boxes, '5h', 'fill').map(box => Number(box.props.height));
+  expect(fills5.slice(0, 7).map(h => h.toFixed(4))).toEqual(
+    [0.12, 0.24, 0.38, 0.54, 0.7, 0.86, 1].map(k => (0.09 * k).toFixed(4)));
   expect((await ui.find({ key: 'mascot' }))?.props).toMatchObject({
-    width: 2.48 * 1.5, height: 1.08 * 1.5, module: expect.stringContaining('crab'),
+    width: 24 * 0.155 * 1.5, height: 13 * 0.09 * 1.5, module: expect.stringContaining('crab'),
     props: { pose: 'idle', scale: 1.5, motion: true, level: 'ok' },
   });
   expect([[fillColor(boxes, '5h'), fillWidth(boxes, '5h')], [fillColor(boxes, '1w'), fillWidth(boxes, '1w')]])
-    .toEqual([['claude', 33.66], ['error', 74.71]]);
+    .toEqual([['#dd895a', 33.66], ['#efb581', 74.71]]);
   await ui.pointer({ type: 'enter', x: 1, y: 0, in: 'usage-hover' });
   await clock.advance(120);
   expect(await ui.find({ key: 'usage-details' })).toBeUndefined();
   // It slides up into place over a few frames.
   await clock.advance(300);
   expect((await ui.find({ key: 'usage-details' }))?.props).toMatchObject({
-    width: 50, height: 3.3, bottom: 0.38 - 0.025 + 1.08 * 1.5, borderColor: 'promptBorder', backgroundColor: 'inverseText',
+    width: 50, height: 3.3, bottom: 0.38 - 0.025 + 13 * 0.09 * 1.5, borderColor: '#533d31', backgroundColor: '#25211f',
   });
   const card = async () => (await ui.find({ key: 'usage-card' }))?.props.props as
     { rows: { usage: string; reset: string; color: string }[]; title: string } | undefined;
@@ -108,7 +111,7 @@ test('the desktop adds two independently expiring fills at the composer edge', {
     seven_day: { used_percentage: 91, resets_at: Date.parse(week) / 1000 },
   } });
 
-  for (const [used, color] of [[65, 'warning'], [91, 'error']] as const) {
+  for (const [used, color] of [[65, '#ed9a6a'], [91, '#ffab75']] as const) {
     await $.session.measure({ context: { window: 50 }, changed: ['rateLimits'], rateLimits: [
       { kind: 'five_hour', percentUsed: used, resetsAt: later },
       { kind: 'seven_day', percentUsed: 91, resetsAt: week },
@@ -120,8 +123,8 @@ test('the desktop adds two independently expiring fills at the composer edge', {
 
   await clock.advance(Date.parse(later) - now);
   const expired = await ui.findAll({ type: 'Box' });
-  expect([trackColor(expired, '5h'), trackColor(expired, '1w')]).toEqual(['inactive', 'subtle']);
-  expect([fillColor(expired, '5h'), fillColor(expired, '1w')]).toEqual([undefined, 'error']);
+  expect([trackColor(expired, '5h'), trackColor(expired, '1w')]).toEqual(['#6a625c', '#50392e']);
+  expect([fillColor(expired, '5h'), fillColor(expired, '1w')]).toEqual([undefined, '#efb581']);
   await ui.pointer({ type: 'enter', x: 1, y: 0, in: 'usage-hover' });
   await clock.advance(300);
   expect((await card())?.rows.map(row => [row.usage, row.reset])[0]).toEqual(['—', '等待新额度']);
@@ -133,7 +136,7 @@ test('the desktop adds two independently expiring fills at the composer edge', {
   await clock.advance(150_000);
   const afterReset = await ui.findAll({ type: 'Box' });
   expect([Boolean(bar(afterReset, '5h')), Boolean(bar(afterReset, '1w'))]).toEqual([true, true]);
-  expect([fillColor(afterReset, '5h'), fillColor(afterReset, '1w')]).toEqual([undefined, 'error']);
+  expect([fillColor(afterReset, '5h'), fillColor(afterReset, '1w')]).toEqual([undefined, '#efb581']);
   await ui.unmount();
 });
 
@@ -163,6 +166,8 @@ test('clicking the mascot opens settings that persist and apply', {
   const stored = new Map<string, unknown>([['settings', { mascot: true, size: 'medium' }]]);
   on('store.get', (_host, e) => ({ value: stored.get(e.key) }));
   on('store.set', (_host, e) => { stored.set(e.key, e.value); return { value: undefined }; });
+  const toasts: string[] = [];
+  on('ui.toast', (_host, e) => { toasts.push(e.text); return { value: undefined }; });
   on('session.start', (_host, e) => ({ cwd: e.cwd }));
   on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: false } }));
   on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
@@ -171,37 +176,46 @@ test('clicking the mascot opens settings that persist and apply', {
   const mascot = async () => (await ui.find({ key: 'mascot' }))?.props;
   expect(await mascot()).toMatchObject({ module: expect.stringContaining('crab') });
   expect(await ui.find({ key: 'settings' })).toBeUndefined();
-  await ui.pointer({ type: 'down', x: 1, y: 0, button: 'left', in: 'mascot' });
-  await ui.pointer({ type: 'up', x: 1, y: 0, button: 'left', in: 'mascot' });
+  // The first run says where the settings are, once.
+  expect(toasts).toHaveLength(1);
+  expect(stored.get('onboarded')).toBe(true);
+  // One click is a poke; a double click opens settings.
+  const tap = async () => {
+    await ui.pointer({ type: 'down', x: 1, y: 0, button: 'left', in: 'mascot' });
+    await ui.pointer({ type: 'up', x: 1, y: 0, button: 'left', in: 'mascot' });
+  };
+  await tap();
+  expect(await ui.find({ key: 'settings' })).toBeUndefined();
+  await tap();
   await clock.advance(200);
   expect(await ui.find({ key: 'settings' })).toBeDefined();
   expect((await ui.find({ key: 'settings-card' }))?.props).toMatchObject({
     props: { title: 'Glowbar · Settings' },
   });
-  // Chips start at column 10; rows sit every 1.25 lines below the title.
+  // Each row is a segmented control from column 11 to 44; rows sit every 1.25 lines.
   const click = async (x: number, y: number) => {
     await ui.pointer({ type: 'down', x, y, button: 'left', in: 'settings-card' });
     await ui.pointer({ type: 'up', x, y, button: 'left', in: 'settings-card' });
   };
-  // Size row (2.5–3.5): Small 10–17, Medium 18–26, Large 27–34.
-  await click(30, 2);
+  // Size row (2.65–3.65): Small 11–22, Medium 22–33, Large 33–44.
+  await click(38, 3);
   expect(stored.get('settings')).toMatchObject({ size: 'large', mascot: 'crab' });
   expect(await mascot()).toMatchObject({ props: { scale: 2 } });
-  // Colors row (5–6): Auto 10–16, Orange 17–25, Blue 26–32, Mono 33–39.
-  await click(28, 5);
+  // Colors row (5.15–6.15): Auto, Orange, Blue (27.5–35.75), Mono.
+  await click(30, 5);
   expect(trackColor(await ui.findAll({ type: 'Box' }), '5h')).toBe('#4a5163');
-  // Mascot row (1.25–2.25): Crab 10–16, Firefly 17–26, Robot 27–34, Hide 35–41.
-  await click(20, 1);
+  // Mascot row (1.4–2.4): Crab, Firefly (19.25–27.5), Robot (27.5–35.75), Hide (35.75–44).
+  await click(22, 1);
   expect(await mascot()).toMatchObject({ module: expect.stringContaining('firefly') });
   await click(30, 1);
   expect(await mascot()).toMatchObject({ module: expect.stringContaining('bot') });
-  // Bars row (6.25–7.25): Thin 10–16, Medium 17–25, Thick 26–33.
-  await click(28, 6);
+  // Bars row (6.4–7.4): Thin, Medium, Thick (33–44).
+  await click(38, 6);
   expect(bar(await ui.findAll({ type: 'Box' }), '5h')).toMatchObject({ height: 0.13 });
-  await click(37, 1);
+  await click(40, 1);
   expect(await mascot()).toBeUndefined();
-  // Language row (8.75–9.75): System 10–18, 中文 19–25.
-  await click(21, 9);
+  // Language row (8.9–9.9): System, 中文 (22–33), English.
+  await click(26, 9);
   expect((await ui.find({ key: 'settings-card' }))?.props).toMatchObject({ props: { title: 'Glowbar · 设置' } });
   // ✕ at the title row's right end; the card slides away.
   await click(42, 0);
@@ -227,6 +241,76 @@ test('the mascot dozes off after five quiet minutes and wakes when you type', as
   await clock.advance(400);
   expect(await pose()).toBe('idle');
   await ui.unmount();
+});
+
+test('/glowbar demo walks through usage, colors and mascot moods, then hands back', {
+  options: { language: 'English' },
+}, async ($, on) => {
+  const clock = mock.clock(on, { now });
+  on('session.start', (_host, e) => ({ cwd: e.cwd }));
+  on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: false } }));
+  on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
+  on('ui.toast', () => ({ value: undefined }));
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true });
+  const ui = await $.ui.mount(prompt);
+  const result = await $.command.run({ command: 'glowbar', args: 'demo' });
+  expect(result.text).toContain('demo');
+  const pose = async () => ((await ui.find({ key: 'mascot' }))?.props.props as { pose: string } | undefined)?.pose;
+  await clock.advance(3000);
+  let boxes = await ui.findAll({ type: 'Box' });
+  expect(fillWidth(boxes, '5h')).toBeGreaterThan(30);
+  expect(await pose()).toBe('working');
+  await clock.advance(5000);
+  boxes = await ui.findAll({ type: 'Box' });
+  expect(fillColor(boxes, '5h')).toBe('#ffab75');
+  expect(await ui.find({ key: 'usage-details' })).toBeDefined();
+  await clock.advance(4500);
+  expect(await pose()).toBe('sleep');
+  await clock.advance(5000);
+  boxes = await ui.findAll({ type: 'Box' });
+  expect(fillWidth(boxes, '5h')).toBe(0);
+  expect(await ui.find({ key: 'usage-details' })).toBeUndefined();
+  await ui.unmount();
+});
+
+test('idle mascots pick varied behaviour at random and wander', () => {
+  let state = { ...fresh(), seed: 42 };
+  const props = { pose: 'idle', scale: 1, motion: true, level: 'ok' } as const;
+  const seen = new Set<string>();
+  const xs = new Set<number>();
+  for (let i = 0; i < 2000; i++) {
+    state = advance(state, props);
+    if (state.action) seen.add(state.action);
+    xs.add(state.x);
+  }
+  expect(seen.size).toBeGreaterThanOrEqual(6);
+  expect(xs.size).toBeGreaterThan(3);
+  // Different seeds give different timelines.
+  const run = (seed: number) => {
+    let st = { ...fresh(), seed };
+    const actions: (string | null)[] = [];
+    for (let i = 0; i < 300; i++) { st = advance(st, props); actions.push(st.action); }
+    return actions.join();
+  };
+  expect(run(1)).not.toBe(run(2));
+  // Asleep, it stays put and keeps its eyes shut.
+  let asleep = { ...fresh(), seed: 7 };
+  for (let i = 0; i < 300; i++) asleep = advance(asleep, { ...props, pose: 'sleep' });
+  expect(asleep.action).toBeNull();
+});
+
+test('a chosen color theme stays in its hue at every usage level', () => {
+  const hue = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return (h * 60 + 360) % 360;
+  };
+  for (const name of ['orange', 'blue'] as const) {
+    const all = [...palettes[name].fill, ...palettes[name].week].map(hue);
+    expect(Math.max(...all) - Math.min(...all)).toBeLessThan(25);
+  }
+  expect(palettes.blue.fill.map(hue).every(h => h > 200 && h < 230)).toBe(true);
 });
 
 test('hosted sessions never draw the composer fill or even start the quota helper', async ($, on) => {

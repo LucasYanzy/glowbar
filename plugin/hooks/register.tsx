@@ -6,6 +6,7 @@ import type { GlowLevel, MascotPose } from './mascot-types';
 import { insets, resolveLanguage, restore, seed, sizes, strings, thickness } from './settings';
 import { palettes, tone } from './palette';
 import type { UsageRow } from './usage-card';
+import { GRID_H, GRID_W } from './sprite';
 import type { Settings } from './settings';
 import type { SettingsRow } from './settings-card';
 
@@ -42,6 +43,9 @@ type Session = {
   pinned?: boolean;
   // When you or Claude last did something; the mascot dozes off after a while.
   lastActive: number;
+  demoStart?: number;
+  demoTimer?: Timer;
+  onboarded?: boolean;
   cardTimer?: Timer;
 };
 
@@ -88,12 +92,26 @@ type Segment = { left: number; width: number; scale: number };
 
 // A bar's body plus tapered caps, so its ends thin out toward the composer's
 // rounded corners instead of stopping square.
+const TAPER = [0.12, 0.24, 0.38, 0.54, 0.7, 0.86];
+
 function segments(width: number): Segment[] {
-  const cap = Math.min(1.2, width / 6) / 3;
-  const taper = [0.35, 0.6, 0.85];
-  const left = taper.map((scale, i) => ({ left: i * cap, width: cap, scale }));
-  const right = [...taper].reverse().map((scale, i) => ({ left: width - (3 - i) * cap, width: cap, scale }));
-  return [...left, { left: 3 * cap, width: width - 6 * cap, scale: 1 }, ...right];
+  const n = TAPER.length;
+  const cap = Math.min(3, width / 8) / n;
+  const left = TAPER.map((scale, i) => ({ left: i * cap, width: cap, scale }));
+  const right = [...TAPER].reverse().map((scale, i) => ({ left: width - (n - i) * cap, width: cap, scale }));
+  return [...left, { left: n * cap, width: width - 2 * n * cap, scale: 1 }, ...right];
+}
+
+// /glowbar demo: sixteen seconds that walk through everything Glowbar shows.
+const DEMO_MS = 16_000;
+function demoFrame(elapsed: number) {
+  const s = elapsed / 1000;
+  const ramp = Math.min(1, s / 6);
+  const used5 = Math.round(100 * ramp);
+  const used1 = Math.round(48 * ramp);
+  const pose: MascotPose = s < 5 ? 'working' : s < 6.5 ? 'done' : s >= 11 && s < 14 ? 'sleep' : 'idle';
+  const card = s >= 6.5 && s < 11;
+  return { used5, used1, pose, card };
 }
 
 const SLEEP_AFTER_MS = 5 * 60_000;
@@ -181,6 +199,13 @@ async function start($: EngineInterface, session: Session) {
     session.lastActive = now;
     await update($, display, current => ({ ...current, now }));
     schedule($, session);
+    // Say once, the first time Glowbar runs, where its settings are.
+    if (!(await $.store.get('onboarded').catch(() => true))) {
+      const zh = resolveLanguage(session.settings.language) === 'zh';
+      $.ui.toast(zh ? 'Glowbar 已就绪：悬停用量条看详情，双击吉祥物打开设置，输入 /glowbar demo 看演示。'
+        : 'Glowbar is ready: hover the bars for details, double-click the mascot for settings, try /glowbar demo.');
+      await $.store.set('onboarded', true).catch(() => undefined);
+    }
     session.clockTimer = $.clock.every(30_000, async () => {
       const now = await $.clock.now();
       const current = await read($, display);
@@ -241,10 +266,30 @@ export const register: Register = (on, options) => {
     session.poseTimer?.cancel();
     session.hoverTimer?.cancel();
     session.cardTimer?.cancel();
+    session.demoTimer?.cancel();
     return next(e);
   });
 
   on('command.run', { command: 'glowbar' }, async ($, e, next) => {
+    const zh = resolveLanguage(session.settings.language) === 'zh';
+    if (e.args.trim() === 'demo') {
+      session.demoStart = await $.clock.now();
+      session.settingsOpen = false;
+      session.pinned = false;
+      session.demoTimer?.cancel();
+      session.demoTimer = $.clock.every(150, async () => {
+        const now = await $.clock.now();
+        if (session.demoStart === undefined || now - session.demoStart > DEMO_MS) {
+          session.demoStart = undefined;
+          session.demoTimer?.cancel();
+          session.demoTimer = undefined;
+          session.cardStep = 0;
+        }
+        await update($, display, current => ({ ...current, now }));
+      });
+      return { text: zh ? 'Glowbar 演示开始（16 秒）：用量从 0 涨到 100%，变色、工作、完成、冒汗、睡觉。'
+        : 'Glowbar demo (16 s): usage climbs to 100%, colors change, the mascot works, cheers, sweats and naps.' };
+    }
     session.settingsOpen = true;
     session.hovering = false;
     slide($, session, true);
@@ -304,8 +349,9 @@ export const register: Register = (on, options) => {
       });
     }
     if (!session.active) return next(e);
-    const short = windowUsage(data.claude, 300, data.now);
-    const weekly = windowUsage(data.claude, 10080, data.now);
+    const demo = session.demoStart !== undefined ? demoFrame(data.now - session.demoStart) : undefined;
+    const short = demo ? demo.used5 : windowUsage(data.claude, 300, data.now);
+    const weekly = demo ? demo.used1 : windowUsage(data.claude, 10080, data.now);
     const { Box, Client } = $.ui.resolve(e);
     const { settings } = session;
     const t = strings[resolveLanguage(settings.language)];
@@ -313,7 +359,7 @@ export const register: Register = (on, options) => {
     const scale = settings.mascot !== 'none' ? sizes[settings.size] : 0;
     const motion = animates(session);
     const dozing = !e.props.isWorking && data.now - session.lastActive > SLEEP_AFTER_MS;
-    const pose: MascotPose = session.pose ?? (e.props.isWorking ? 'working' : dozing ? 'sleep' : 'idle');
+    const pose: MascotPose = demo?.pose ?? session.pose ?? (e.props.isWorking ? 'working' : dozing ? 'sleep' : 'idle');
     const level: GlowLevel = short === null ? 'unknown' : short >= 85 ? 'critical' : short >= 60 ? 'low' : 'ok';
     const barHeight = thickness[settings.bar];
     const bars = [
@@ -323,20 +369,22 @@ export const register: Register = (on, options) => {
     // The hover zone covers both bars and a little above them, so it is easy to hit.
     const zoneHeight = Math.max(0.8, 2 * barHeight + 0.5);
     const hoverBottom = Math.max(0, edgeOffset) - 0.1;
-    const mascotWidth = 2.48 * scale;
-    const mascotHeight = 1.08 * scale;
+    // The mascot's region is wider than the sprite so it can walk about.
+    const mascotWidth = GRID_W * 0.155 * scale;
+    const mascotHeight = GRID_H * 0.09 * scale;
     const cardBottom = Math.max(0.6, 0.38 + edgeOffset + mascotHeight);
     // While a card slides in it rises the last third of a row into place.
     const rise = (3 - session.cardStep) * 0.12;
     const cardBorder = palette.border[session.cardStep];
-    const cardShown = session.cardStep > 0;
+    const cardShown = session.cardStep > 0 || Boolean(demo?.card);
     // Title plus one row per window. CJK text is two columns per glyph:
     // label 3 + meter 10 + usage 9 + gap 2 + reset up to 21 = 45, plus padding.
     const usageWidth = Math.min(50, width);
     const usageHeight = 3.3;
     const canShowUsage = usageWidth >= 30 && floatRows >= cardBottom + usageHeight;
     const usageRows: UsageRow[] = bars.map(({ duration, label, used, colors }) => {
-      const quota = data.claude.windows.find(window => window.duration === duration);
+      const real = data.claude.windows.find(window => window.duration === duration);
+      const quota = demo ? { duration, used: used ?? 0, reset: data.now / 1000 + (duration === 300 ? 2900 : 400_000) } : real;
       const details = describeQuota(quota, data.now, t);
       return { label, percent: used, color: colors[tone(used ?? 0)], usage: details.usage, reset: details.reset };
     });
@@ -410,9 +458,9 @@ export const register: Register = (on, options) => {
           </Box>
         )}
         {cardShown && !session.settingsOpen && canShowUsage && (
-          <Box key="usage-details" position="absolute" anchor="above" bottom={cardBottom - rise}
+          <Box key="usage-details" position="absolute" anchor="above" bottom={cardBottom - (demo?.card ? 0 : rise)}
             right={right} width={usageWidth} height={usageHeight} backgroundColor={palette.card}
-            borderStyle="round" borderColor={cardBorder} paddingX={1} paddingY={0.15}>
+            borderStyle="round" borderColor={demo?.card ? palette.border[3] : cardBorder} paddingX={1} paddingY={0.15}>
             <Client key="usage-card" module="./usage-card.ts" width={usageWidth - 2} height={3}
               props={{ rows: usageRows, palette, width: usageWidth - 2, pinned: Boolean(session.pinned), title: t.usageTitle }} />
           </Box>
