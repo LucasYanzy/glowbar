@@ -11,6 +11,7 @@ export type Palette = {
   week: [string, string, string];
   track: string;
   empty: string;
+  ghost: string;   // where this pace will reach by reset
   card: string;
   border: [string, string, string, string]; // card border while sliding in, frame 0–3
   text: string;
@@ -29,7 +30,7 @@ export const palettes: Record<ThemeChoice, Palette> = {
   auto: {
     fill: ['claude', 'claude', 'claude'],
     week: ['claude', 'claude', 'claude'],
-    track: 'subtle', empty: 'inactive',
+    track: 'subtle', empty: 'inactive', ghost: 'inactive',
     card: 'inverseText', border: ['inverseText', 'inactive', 'subtle', 'promptBorder'],
     text: 'text', dim: 'inactive', muted: 'subtle',
     chip: 'inverseText', chipHover: 'subtle', chipActive: 'claude', chipActiveText: 'inverseText',
@@ -37,7 +38,7 @@ export const palettes: Record<ThemeChoice, Palette> = {
   orange: {
     fill: ['#dd895a', '#ed9a6a', '#ffab75'],
     week: ['#bb8b63', '#dba374', '#efb581'],
-    track: '#50392e', empty: '#6a625c',
+    track: '#50392e', empty: '#6a625c', ghost: '#8a5a42',
     card: '#25211f', border: ['#2b2420', '#3a2d26', '#46352c', '#533d31'],
     text: '#f9eee6', dim: '#c8b6aa', muted: '#8a7f77',
     chip: '#352d29', chipHover: '#4a3f38', chipActive: '#dd895a', chipActiveText: '#25211f',
@@ -45,7 +46,7 @@ export const palettes: Record<ThemeChoice, Palette> = {
   blue: {
     fill: ['#4f86ec', '#6b9cf5', '#93b8ff'],
     week: ['#6f8fcc', '#86a6e3', '#a9c3f2'],
-    track: '#2a3346', empty: '#4a5163',
+    track: '#2a3346', empty: '#4a5163', ghost: '#3d5688',
     card: '#1d2230', border: ['#1f2533', '#262e40', '#2e384d', '#37435c'],
     text: '#e8eefb', dim: '#aab6cc', muted: '#7d879a',
     chip: '#283044', chipHover: '#323c54', chipActive: '#5b8def', chipActiveText: '#10131b',
@@ -53,7 +54,7 @@ export const palettes: Record<ThemeChoice, Palette> = {
   mono: {
     fill: ['inactive', 'text', 'text'],
     week: ['subtle', 'inactive', 'text'],
-    track: 'subtle', empty: 'inactive',
+    track: 'subtle', empty: 'inactive', ghost: 'inactive',
     card: 'inverseText', border: ['inverseText', 'inactive', 'subtle', 'promptBorder'],
     text: 'text', dim: 'inactive', muted: 'subtle',
     chip: 'inverseText', chipHover: 'subtle', chipActive: 'text', chipActiveText: 'inverseText',

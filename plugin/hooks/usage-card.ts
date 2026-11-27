@@ -11,11 +11,12 @@ export type UsageRow = {
   usage: string;      // 41% used / 已用 41%
   reset: string;
 };
-type CardProps = { rows: UsageRow[]; palette: Palette; width: number; pinned: boolean; title: string };
+export type PaceLine = { text: string; tone: 'warn' | 'ok' | 'muted' };
+type CardProps = { rows: UsageRow[]; palette: Palette; width: number; pinned: boolean; title: string; pace?: PaceLine };
 
 const meterFor = (width: number) => (width >= 44 ? 10 : 6);
 
-const usageCard: ClientModule<CardProps, boolean> = ({ rows, palette, width, pinned, title }, surface) => {
+const usageCard: ClientModule<CardProps, boolean> = ({ rows, palette, width, pinned, title, pace }, surface) => {
   const { Box, Text } = surface.elements;
   const gearHovered = surface.state ?? false;
   const gearX = width - 3;
@@ -54,7 +55,13 @@ const usageCard: ClientModule<CardProps, boolean> = ({ rows, palette, width, pin
         children: [Text({ color: palette.dim, wrap: 'truncate', children: row.reset })] }),
     );
   });
-  return Box({ width, height: rows.length + 1, children });
+  // The pace forecast under the rows.
+  if (pace) {
+    const color = pace.tone === 'warn' ? palette.fill[2] : pace.tone === 'ok' ? palette.dim : palette.muted;
+    children.push(Box({ key: 'pace', position: 'absolute', left: 0, top: rows.length + 1, width, height: 1,
+      children: [Text({ color, bold: pace.tone === 'warn', wrap: 'truncate', children: (pace.tone === 'warn' ? '⚠ ' : '') + pace.text })] }));
+  }
+  return Box({ width, height: rows.length + (pace ? 2 : 1), children });
 };
 
 export default usageCard;

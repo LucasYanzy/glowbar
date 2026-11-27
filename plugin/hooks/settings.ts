@@ -12,6 +12,8 @@ export type Settings = {
   bar: 'thin' | 'medium' | 'thick';
   inset: 'small' | 'medium' | 'large';
   theme: ThemeChoice;
+  // Toast when the pace says the 5-hour window will run out within the hour.
+  alerts: boolean;
   language: Language;
 };
 
@@ -39,7 +41,7 @@ export function seed(options: Record<string, unknown>): Settings {
   const language = options.language === 'English' ? 'en' : options.language === '中文' ? 'zh' : 'auto';
   return {
     mascot: size === 'off' ? 'none' : 'crab', size: size === 'off' ? 'medium' : size,
-    motion: options.motion !== false, bar: 'medium', inset: nearestInset(options.edgeInset), theme: 'orange', language,
+    motion: options.motion !== false, bar: 'medium', inset: nearestInset(options.edgeInset), theme: 'orange', alerts: true, language,
   };
 }
 
@@ -54,6 +56,7 @@ export function restore(stored: unknown, fallback: Settings): Settings {
     bar: value.bar && value.bar in thickness ? value.bar : fallback.bar,
     inset: value.inset && value.inset in insets ? value.inset : fallback.inset,
     theme: value.theme && ['auto', 'orange', 'blue', 'mono'].includes(value.theme) ? value.theme : fallback.theme,
+    alerts: typeof value.alerts === 'boolean' ? value.alerts : fallback.alerts,
     size: value.size && value.size in sizes ? value.size : fallback.size,
     motion: typeof value.motion === 'boolean' ? value.motion : fallback.motion,
     language: value.language === 'zh' || value.language === 'en' || value.language === 'auto' ? value.language : fallback.language,
@@ -96,6 +99,12 @@ export const strings = {
     theme: '配色',
     themeAuto: '自动', orange: '橙', blue: '蓝', mono: '单色',
     usageTitle: 'Claude 用量',
+    alertsTitle: '预测提醒',
+    paceLearning: '再用一会儿就能预测节奏',
+    paceSafe: (w: string) => `${w} · 照这个速度，撑得到重置 ✓`,
+    paceRunout: (w: string, at: string, early: string) => `${w} · 照这个速度约 ${at} 用完，比重置早 ${early}`,
+    paceToast: (at: string, early: string) => `Glowbar：照这个速度，5 小时额度约 ${at} 用完，比重置早 ${early}。`,
+    minutesShort: (m: number) => `${m} 分`, hoursShort: (h: number) => `${h} 小时`, daysShort: (d: number) => `${d} 天`,
     auto: '跟随系统',
     hint: '点击吉祥物打开设置',
   },
@@ -125,6 +134,12 @@ export const strings = {
     theme: 'Colors',
     themeAuto: 'Auto', orange: 'Orange', blue: 'Blue', mono: 'Mono',
     usageTitle: 'Claude usage',
+    alertsTitle: 'Pace alert',
+    paceLearning: 'Pace forecast after a bit more use',
+    paceSafe: (w: string) => `${w} · on pace to last until reset ✓`,
+    paceRunout: (w: string, at: string, early: string) => `${w} · runs out ~${at} at this pace, ${early} early`,
+    paceToast: (at: string, early: string) => `Glowbar: at this pace your 5-hour limit runs out around ${at}, ${early} before it resets.`,
+    minutesShort: (m: number) => `${m}m`, hoursShort: (h: number) => `${h}h`, daysShort: (d: number) => `${d}d`,
     auto: 'System',
     hint: 'Click the mascot for settings',
   },

@@ -7,6 +7,9 @@ import { insets, resolveLanguage, restore, seed, sizes, strings, thickness } fro
 import { palettes, tone } from './palette';
 import type { UsageRow } from './usage-card';
 import { GRID_H, GRID_W } from './sprite';
+import { addSample, forecast, LOOKBACK } from './forecast';
+import type { Forecast, History } from './forecast';
+import type { PaceLine } from './usage-card';
 import type { Settings } from './settings';
 import type { SettingsRow } from './settings-card';
 
@@ -43,6 +46,10 @@ type Session = {
   pinned?: boolean;
   // When you or Claude last did something; the mascot dozes off after a while.
   lastActive: number;
+  // Usage samples per window (300, 10080), for the pace forecast.
+  history: Record<number, History>;
+  historyTimer?: Timer;
+  alertedReset?: number | null;
   demoStart?: number;
   demoTimer?: Timer;
   onboarded?: boolean;
@@ -58,6 +65,7 @@ const patches: Record<string, Partial<Settings>> = {
   'inset:small': { inset: 'small' }, 'inset:medium': { inset: 'medium' }, 'inset:large': { inset: 'large' },
   'theme:auto': { theme: 'auto' }, 'theme:orange': { theme: 'orange' }, 'theme:blue': { theme: 'blue' },
   'theme:mono': { theme: 'mono' },
+  'alerts:on': { alerts: true }, 'alerts:off': { alerts: false },
   'motion:on': { motion: true }, 'motion:off': { motion: false },
   'language:auto': { language: 'auto' }, 'language:zh': { language: 'zh' }, 'language:en': { language: 'en' },
 };
@@ -130,6 +138,49 @@ function react($: EngineInterface, session: Session, pose: MascotPose, duration:
   $.ui.invalidate('ui.render');
 }
 
+// Clock time as the person reads it: today's HH:MM, or a weekday beyond that.
+function clockText(at: number, now: number, t: (typeof strings)['zh'] | (typeof strings)['en']) {
+  const date = new Date(at);
+  const time = new Intl.DateTimeFormat(t.locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
+  return new Date(now).toDateString() === date.toDateString() ? time : `${t.weekdays[date.getDay()]} ${time}`;
+}
+
+function spanText(ms: number, t: (typeof strings)['zh'] | (typeof strings)['en']) {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes < 60) return t.minutesShort(minutes);
+  if (minutes < 1440) return t.hoursShort(Math.round(minutes / 60));
+  return t.daysShort(Math.round(minutes / 1440));
+}
+
+// Record what each window reads now; persist a few seconds later; and toast
+// once per window when the pace says the 5-hour limit runs out within the hour.
+function sample($: EngineInterface, session: Session, windows: Quota[], now: number) {
+  let changed = false;
+  for (const window of windows) {
+    const before = session.history[window.duration];
+    const after = addSample(before, now, window.used, window.reset ? window.reset * 1000 : null);
+    if (!before || after.reset !== before.reset || after.samples.length !== before.samples.length) {
+      session.history[window.duration] = after;
+      changed = true;
+    }
+  }
+  if (changed && !session.historyTimer) {
+    session.historyTimer = $.clock.after(5_000, async () => {
+      session.historyTimer = undefined;
+      await $.store.set('history', session.history).catch(() => undefined);
+    });
+  }
+  const pace = forecast(session.history[300], now, LOOKBACK[300]);
+  const reset = session.history[300]?.reset ?? null;
+  if (session.settings.alerts && pace?.beforeReset && pace.runoutAt !== null && pace.runoutAt - now <= 60 * 60_000
+    && reset !== null && session.alertedReset !== reset) {
+    session.alertedReset = reset;
+    void $.store.set('alerted', reset).catch(() => undefined);
+    const t = strings[resolveLanguage(session.settings.language)];
+    $.ui.toast(t.paceToast(clockText(pace.runoutAt, now, t), spanText(reset - pace.runoutAt, t)));
+  }
+}
+
 async function refresh($: EngineInterface, session: Session) {
   if (!session.active || session.pending) return;
   session.pending = true;
@@ -145,15 +196,15 @@ async function refresh($: EngineInterface, session: Session) {
     if (!session.active) return;
     const now = await $.clock.now();
     const live = session.live;
-    await update($, display, () => ({
-      now, claude: live ? { ...live, windows: composerWindows.flatMap(duration => {
-        const measured = live.windows.find(window => window.duration === duration);
-        const cached = received.claude.windows.find(window => window.duration === duration);
-        // Other sessions may have already observed the next window.
-        if (cached && (!measured || (cached.reset ?? 0) > (measured.reset ?? 0))) return [cached];
-        return measured ? [measured] : [];
-      }) } : received.claude,
-    }));
+    const claude = live ? { ...live, windows: composerWindows.flatMap(duration => {
+      const measured = live.windows.find(window => window.duration === duration);
+      const cached = received.claude.windows.find(window => window.duration === duration);
+      // Other sessions may have already observed the next window.
+      if (cached && (!measured || (cached.reset ?? 0) > (measured.reset ?? 0))) return [cached];
+      return measured ? [measured] : [];
+    }) } : received.claude;
+    sample($, session, claude.windows, now);
+    await update($, display, () => ({ now, claude }));
   } catch {
     // A failed cache read or write does not affect live session measurements.
   } finally {
@@ -176,6 +227,7 @@ async function record($: EngineInterface, session: Session, limits: readonly Ses
   session.live = windows.length ? { state: 'ok', windows } : waiting;
   if (save) session.capture = windows.length ? windows : undefined;
   const now = await $.clock.now();
+  if (windows.length) sample($, session, windows, now);
   await update($, display, current => ({ ...current, now, claude: session.live ?? current.claude }));
   if (save && session.capture) schedule($, session);
 }
@@ -189,6 +241,15 @@ async function start($: EngineInterface, session: Session) {
     if (info.isHosted || session.closed) return;
     session.active = true;
     session.settings = restore(await $.store.get('settings').catch(() => undefined), session.settings);
+    const saved = await $.store.get('history').catch(() => undefined);
+    if (saved && typeof saved === 'object') {
+      for (const duration of composerWindows) {
+        const h = (saved as Record<string, History>)[duration];
+        if (h && Array.isArray(h.samples)) session.history[duration] = { reset: h.reset ?? null, samples: h.samples.slice(-120) };
+      }
+    }
+    const alerted = await $.store.get('alerted').catch(() => undefined);
+    if (typeof alerted === 'number') session.alertedReset = alerted;
     // A resumed session may already know its quotas. Only a new measurement
     // refreshes the local Claude cache.
     const usage = await $.session.usage().catch(() => undefined);
@@ -221,7 +282,7 @@ async function start($: EngineInterface, session: Session) {
 export const register: Register = (on, options) => {
   const edgeOffset = bounded(options.edgeOffset, -0.025, -0.05, 0.25);
   const session: Session = {
-    active: false, starting: false, closed: false, pending: false, settings: seed(options), cardStep: 0, lastActive: 0,
+    active: false, starting: false, closed: false, pending: false, settings: seed(options), cardStep: 0, lastActive: 0, history: {},
   };
 
   on('session.start', async ($, e, next) => {
@@ -267,6 +328,7 @@ export const register: Register = (on, options) => {
     session.hoverTimer?.cancel();
     session.cardTimer?.cancel();
     session.demoTimer?.cancel();
+    session.historyTimer?.cancel();
     return next(e);
   });
 
@@ -378,7 +440,28 @@ export const register: Register = (on, options) => {
     const motion = animates(session);
     const dozing = !e.props.isWorking && data.now - session.lastActive > SLEEP_AFTER_MS;
     const pose: MascotPose = demo?.pose ?? session.pose ?? (e.props.isWorking ? 'working' : dozing ? 'sleep' : 'idle');
-    const level: GlowLevel = short === null ? 'unknown' : short >= 85 ? 'critical' : short >= 60 ? 'low' : 'ok';
+    // Pace forecasts; the demo shows a 5-hour window on course to run out early.
+    const pace5: Forecast | null = demo
+      ? { rate: 2, runoutAt: data.now + 35 * 60_000, atReset: 100, beforeReset: (short ?? 0) >= 40 }
+      : short === null ? null : forecast(session.history[300], data.now, LOOKBACK[300]);
+    const pace1: Forecast | null = demo || weekly === null ? null : forecast(session.history[10080], data.now, LOOKBACK[10080]);
+    const soon = pace5?.beforeReset && pace5.runoutAt !== null && pace5.runoutAt - data.now <= 30 * 60_000;
+    const level: GlowLevel = short === null ? 'unknown' : short >= 85 || soon ? 'critical' : short >= 60 ? 'low' : 'ok';
+    const resetOf = (duration: number, f: Forecast | null) => (demo
+      ? data.now + (duration === 300 ? 75 * 60_000 : 4 * 86_400_000)
+      : session.history[duration]?.reset ?? (f?.runoutAt ?? data.now));
+    const paceLine: PaceLine = (() => {
+      const risky = ([['5h', 300, pace5], ['1w', 10080, pace1]] as const)
+        .filter(([, , f]) => f?.beforeReset && f.runoutAt !== null)
+        .sort((a, b) => (a[2]!.runoutAt! - b[2]!.runoutAt!));
+      if (risky.length) {
+        const [label, duration, f] = risky[0];
+        return { tone: 'warn', text: t.paceRunout(label, clockText(f!.runoutAt!, data.now, t), spanText(resetOf(duration, f) - f!.runoutAt!, t)) };
+      }
+      if (pace5) return { tone: 'ok', text: t.paceSafe('5h') };
+      return { tone: 'muted', text: t.paceLearning };
+    })();
+    const projected: Record<string, number | null> = { '5h': pace5?.atReset ?? null, '1w': pace1?.atReset ?? null };
     const barHeight = thickness[settings.bar];
     const bars = [
       { duration: 300, label: '5h', used: short, bottom: 0, colors: palette.fill },
@@ -401,7 +484,7 @@ export const register: Register = (on, options) => {
     // strip, so there is no gap to cross on the way to its ⚙.
     const usageRight = right + mascotWidth + 0.4;
     const usageWidth = Math.min(50, width - mascotWidth - 0.4);
-    const usageHeight = 3.3;
+    const usageHeight = 4.3;
     const usageBottom = hoverBottom + zoneHeight - 0.15;
     const canShowUsage = usageWidth >= 30 && floatRows >= usageBottom + usageHeight;
     const usageRows: UsageRow[] = bars.map(({ duration, label, used, colors }) => {
@@ -427,6 +510,10 @@ export const register: Register = (on, options) => {
         ([value, label]) => ({ label, value, active: settings.bar === value })) },
       { id: 'inset', title: t.inset, choices: ([['small', t.less], ['medium', t.medium], ['large', t.more]] as const).map(
         ([value, label]) => ({ label, value, active: settings.inset === value })) },
+      { id: 'alerts', title: t.alertsTitle, choices: [
+        { label: t.on, value: 'on', active: settings.alerts },
+        { label: t.off, value: 'off', active: !settings.alerts },
+      ] },
       { id: 'language', title: t.language, choices: [
         { label: t.auto, value: 'auto', active: settings.language === 'auto' },
         { label: '中文', value: 'zh', active: settings.language === 'zh' },
@@ -451,11 +538,16 @@ export const register: Register = (on, options) => {
                 const thick = height * taper;
                 const top = (height - thick) / 2;
                 const lit = Math.max(0, Math.min(span, filled - left));
+                // A ghost from today's fill to where this pace reaches by reset.
+                const ahead = used === null || projected[label] === null ? 0 : width * projected[label]! / 100;
+                const ghost = Math.max(0, Math.min(span, ahead - left) - lit);
                 return [
                   ...(lit > 0 ? [<Box key={`${label}-fill-${index}`} position="absolute" top={top} left={left}
                     width={lit} height={thick} padding={0} backgroundColor={color} />] : []),
-                  ...(lit < span ? [<Box key={`${label}-track-${index}`} position="absolute" top={top}
-                    left={left + lit} width={span - lit} height={thick} padding={0} backgroundColor={empty} />] : []),
+                  ...(ghost > 0 ? [<Box key={`${label}-ghost-${index}`} position="absolute" top={top} left={left + lit}
+                    width={ghost} height={thick} padding={0} backgroundColor={palette.ghost} />] : []),
+                  ...(lit + ghost < span ? [<Box key={`${label}-track-${index}`} position="absolute" top={top}
+                    left={left + lit + ghost} width={span - lit - ghost} height={thick} padding={0} backgroundColor={empty} />] : []),
                 ];
               })}
             </Box>
@@ -483,8 +575,8 @@ export const register: Register = (on, options) => {
           <Box key="usage-details" position="absolute" anchor="above" bottom={usageBottom - (demo?.card ? 0 : rise)}
             right={usageRight} width={usageWidth} height={usageHeight} backgroundColor={palette.card}
             borderStyle="round" borderColor={demo?.card ? palette.border[3] : cardBorder} paddingX={1} paddingY={0.15}>
-            <Client key="usage-card" module="./usage-card.ts" width={usageWidth - 2} height={3}
-              props={{ rows: usageRows, palette, width: usageWidth - 2, pinned: Boolean(session.pinned), title: t.usageTitle }} />
+            <Client key="usage-card" module="./usage-card.ts" width={usageWidth - 2} height={4}
+              props={{ rows: usageRows, palette, width: usageWidth - 2, pinned: Boolean(session.pinned), title: t.usageTitle, pace: paceLine }} />
           </Box>
         )}
         {session.settingsOpen && cardShown && (

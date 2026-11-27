@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing';
 import { advance, fresh } from '../hooks/sprite';
 import { palettes } from '../hooks/palette';
+import { addSample, forecast, LOOKBACK } from '../hooks/forecast';
 
 const now = new Date('2026-11-25T15:00:00Z').getTime();
 const later = '2026-11-25T17:25:00Z';
@@ -79,7 +80,7 @@ test('the desktop adds two independently expiring fills at the composer edge', {
   // It slides up into place over a few frames.
   await clock.advance(300);
   expect((await ui.find({ key: 'usage-details' }))?.props).toMatchObject({
-    width: 50, height: 3.3, bottom: -0.1 + 0.8 - 0.15, right: 2.8 + 24 * 0.155 * 1.5 + 0.4,
+    width: 50, height: 4.3, bottom: -0.1 + 0.8 - 0.15, right: 2.8 + 24 * 0.155 * 1.5 + 0.4,
     borderColor: '#533d31', backgroundColor: '#25211f',
   });
   const card = async () => (await ui.find({ key: 'usage-card' }))?.props.props as
@@ -226,8 +227,8 @@ test('clicking the mascot opens settings that persist and apply', {
   expect(bar(await ui.findAll({ type: 'Box' }), '5h')).toMatchObject({ height: 0.13 });
   await click(40, 1);
   expect(await mascot()).toBeUndefined();
-  // Language row (8.9–9.9): System, 中文 (22–33), English.
-  await click(26, 9);
+  // Language row (10.15–11.15), below the pace-alert row: System, 中文 (22–33), English.
+  await click(26, 10);
   expect((await ui.find({ key: 'settings-card' }))?.props).toMatchObject({ props: { title: 'Glowbar · 设置' } });
   // ✕ at the title row's right end; the card slides away.
   await click(42, 0);
@@ -339,6 +340,75 @@ test('the right-click menu opens Glowbar settings', { options: { language: 'Engl
   await clock.advance(200);
   expect(await ui.find({ key: 'settings' })).toBeDefined();
   await menu.unmount();
+  await ui.unmount();
+});
+
+test('the pace forecast fits a slope and says when a window runs out', () => {
+  const t0 = 1_000_000_000_000;
+  const reset = t0 + 120 * 60_000;
+  let h = addSample(undefined, t0, 20, reset);
+  // 1% a minute for 20 minutes.
+  for (let m = 2; m <= 20; m += 2) h = addSample(h, t0 + m * 60_000, 20 + m, reset);
+  const now = t0 + 20 * 60_000;
+  const f = forecast(h, now, LOOKBACK[300])!;
+  expect(Math.abs(f.rate - 1)).toBeLessThan(1e-6);
+  // 40% used, 60% to go at 1%/min: 60 minutes from now, well before the reset in 100.
+  expect(Math.round((f.runoutAt! - now) / 60_000)).toBe(60);
+  expect(f.beforeReset).toBe(true);
+  expect(f.atReset).toBe(100);
+  // Too little time observed says nothing yet.
+  expect(forecast(addSample(addSample(undefined, t0, 5, reset), t0 + 60_000, 6, reset), t0 + 60_000, LOOKBACK[300])).toBeNull();
+  // A slow pace lasts until reset.
+  let slow = addSample(undefined, t0, 10, reset);
+  for (let m = 10; m <= 40; m += 10) slow = addSample(slow, t0 + m * 60_000, 10 + m / 20, reset);
+  const s2 = forecast(slow, t0 + 40 * 60_000, LOOKBACK[300])!;
+  expect(s2.beforeReset).toBe(false);
+  expect(s2.atReset!).toBeLessThan(20);
+  // A new reset time starts a new history.
+  expect(addSample(h, now, 3, reset + 5 * 3600_000).samples).toEqual([[now, 3]]);
+});
+
+test('the card forecasts the pace, the bar shows a ghost, and one toast warns', {
+  options: { language: '中文' },
+}, async ($, on) => {
+  const clock = mock.clock(on, { now });
+  const toasts: string[] = [];
+  const stored = new Map<string, unknown>([['onboarded', true]]);
+  on('store.get', (_host, e) => ({ value: stored.get(e.key) }));
+  on('store.set', (_host, e) => { stored.set(e.key, e.value); return { value: undefined }; });
+  on('ui.toast', (_host, e) => { toasts.push(e.text); return { value: undefined }; });
+  on('session.start', (_host, e) => ({ cwd: e.cwd }));
+  on('session.measure', (_host, e) => ({ changed: e.changed }));
+  on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: false } }));
+  on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
+  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }));
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true });
+  const ui = await $.ui.mount(prompt);
+  const resetsAt = new Date(now + 3 * 3600_000).toISOString();
+  // Usage climbs 1.5% a minute from 30%.
+  for (let m = 0; m <= 20; m += 4) {
+    await $.session.measure({ context: { window: 50 }, changed: ['rateLimits'], rateLimits: [
+      { kind: 'five_hour', percentUsed: 30 + 1.5 * m, resetsAt },
+      { kind: 'seven_day', percentUsed: 12, resetsAt: week },
+    ] });
+    await clock.advance(4 * 60_000);
+  }
+  const boxes = await ui.findAll({ type: 'Box' });
+  expect(parts(boxes, '5h', 'ghost').length).toBeGreaterThan(0);
+  await ui.pointer({ type: 'enter', x: 1, y: 0, in: 'usage-hover' });
+  await clock.advance(400);
+  const card = (await ui.find({ key: 'usage-card' }))?.props.props as { pace: { tone: string; text: string } };
+  expect(card.pace.tone).toBe('warn');
+  expect(card.pace.text).toMatch(/^5h · 照这个速度约 \d\d:\d\d 用完，比重置早/);
+  // 60% used, 40% to go at 1.5%/min is under an hour: one toast, once per window.
+  expect(toasts.filter(text => text.includes('5 小时额度'))).toHaveLength(1);
+  await $.session.measure({ context: { window: 50 }, changed: ['rateLimits'], rateLimits: [
+    { kind: 'five_hour', percentUsed: 64, resetsAt }, { kind: 'seven_day', percentUsed: 12, resetsAt: week },
+  ] });
+  expect(toasts.filter(text => text.includes('5 小时额度'))).toHaveLength(1);
+  // The history persists for the next session.
+  await clock.advance(6_000);
+  expect((stored.get('history') as Record<string, { samples: unknown[] }>)['300'].samples.length).toBeGreaterThan(4);
   await ui.unmount();
 });
 

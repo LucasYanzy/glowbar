@@ -84,6 +84,22 @@
       $(`u${k}`).style.color = tone(used);
       $(`r${k}`).textContent = resetText(minutes);
     }
+    // Pace forecast: the story's climb is about 1.4% a minute.
+    const rate = state.used5 >= 30 ? 1.4 : 0;
+    const resetIn = 20 + Math.round((100 - state.used5) * 1.6);
+    const runout = rate ? (100 - state.used5) / rate : Infinity;
+    const projected = Math.min(100, state.used5 + rate * resetIn);
+    $('ghost5').style.left = `${state.used5}%`;
+    $('ghost5').style.width = `${Math.max(0, projected - state.used5)}%`;
+    const pace = $('pace');
+    const zh = lang() === 'zh';
+    if (!rate) { pace.className = 'pace'; pace.textContent = zh ? '再用一会儿就能预测节奏' : 'Pace forecast after a bit more use'; }
+    else if (runout < resetIn) {
+      const at = new Date(Date.now() + runout * 60000).toTimeString().slice(0, 5);
+      const early = Math.round(resetIn - runout);
+      pace.className = 'pace warn';
+      pace.textContent = zh ? `⚠ 5h · 照这个速度约 ${at} 用完，比重置早 ${early} 分` : `⚠ 5h · runs out ~${at} at this pace, ${early}m early`;
+    } else { pace.className = 'pace'; pace.textContent = zh ? '5h · 照这个速度，撑得到重置 ✓' : '5h · on pace to last until reset ✓'; }
     $('pin').textContent = state.pinned ? ' · 📌' : '';
     $('card').classList.toggle('show', state.hovering || state.pinned);
   };
