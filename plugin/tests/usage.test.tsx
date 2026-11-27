@@ -65,6 +65,10 @@ test('the desktop adds two independently expiring fills at the composer edge', a
   expect(await ui.find({ type: 'Text', text: /剩余 59% · 已用 41%/ })).toBeDefined();
   expect(await ui.find({ type: 'Text', text: /剩余 9% · 已用 91%/ })).toBeDefined();
   expect(await ui.find({ type: 'Text', text: /2 小时 25 分后重置/ })).toBeDefined();
+  // The title and both windows stack vertically instead of squeezing into columns.
+  expect((await ui.find({ key: 'usage-details' }))?.props).toMatchObject({
+    flexDirection: 'column', width: 40, height: 7.3,
+  });
   await ui.pointer({ type: 'leave', x: 1, y: 0, in: 'usage-hover' });
   await clock.advance(120);
   expect(await ui.find({ key: 'usage-details' })).toBeUndefined();

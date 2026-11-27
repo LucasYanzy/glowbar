@@ -216,8 +216,10 @@ export const register: Register = (on, options) => {
     ];
     const hoverBottom = Math.max(0, edgeOffset);
     const tooltipBottom = Math.max(0.48, 0.38 + edgeOffset + 1.08 * scale);
-    const tooltipWidth = Math.min(36, width);
-    const canShowDetails = tooltipWidth >= 23 && floatRows >= tooltipBottom + 5.2;
+    // Title plus two rows of two lines, inside a rounded border.
+    const tooltipHeight = 7.3;
+    const tooltipWidth = Math.min(40, width);
+    const canShowDetails = tooltipWidth >= 36 && floatRows >= tooltipBottom + tooltipHeight;
 
     return (
       <Box width={0} height={0}>
@@ -252,16 +254,22 @@ export const register: Register = (on, options) => {
         )}
         {session.hovering && canShowDetails && (
           <Box key="usage-details" position="absolute" anchor="above" bottom={tooltipBottom}
-            right={right} width={tooltipWidth} height={5.2} backgroundColor="#25211f"
-            borderStyle="round" borderColor="#533d31" paddingX={1} paddingY={0.15}>
-            <Text color="#f9eee6" bold>Claude 用量</Text>
+            right={right} width={tooltipWidth} height={tooltipHeight} backgroundColor="#25211f"
+            borderStyle="round" borderColor="#533d31" paddingX={1} paddingY={0.15}
+            flexDirection="column">
+            <Text color="#f9eee6" bold wrap="truncate">Claude 用量</Text>
             {bars.map(({ duration, label, colors }) => {
               const quota = data.claude.windows.find(window => window.duration === duration);
               const details = describeQuota(quota, data.now);
               return (
-                <Box key={label} flexDirection="column">
-                  <Text color={colors[2]}><Text bold>{label}</Text>{'  '}{details.usage}</Text>
-                  <Text color="#c8b6aa">{details.reset}</Text>
+                <Box key={label} flexDirection="row">
+                  <Box width={4} flexShrink={0}>
+                    <Text color={colors[2]} bold>{label}</Text>
+                  </Box>
+                  <Box flexDirection="column" flexGrow={1}>
+                    <Text color={colors[2]} wrap="truncate">{details.usage}</Text>
+                    <Text color="#c8b6aa" wrap="truncate">{details.reset}</Text>
+                  </Box>
                 </Box>
               );
             })}
