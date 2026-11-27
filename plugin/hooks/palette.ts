@@ -21,13 +21,16 @@ export type Palette = {
 };
 
 export const palettes: Record<ThemeChoice, Palette> = {
+  // Only keys from Claude Code's theme list resolve here, in light and dark.
+  // inverseText is the theme's own background tone (black in dark, white in
+  // light), which makes an opaque card that follows the theme.
   auto: {
     fill: ['claude', 'warning', 'error'],
     week: ['claude', 'warning', 'error'],
-    track: 'surface-3', empty: 'surface-2',
-    card: 'surface-1', border: ['surface-1', 'surface-2', 'surface-3', 'surface-3'],
-    text: 'text-primary', dim: 'text-secondary', muted: 'text-muted',
-    chip: 'surface-2', chipHover: 'surface-3', chipActive: 'claude', chipActiveText: 'surface-0',
+    track: 'subtle', empty: 'inactive',
+    card: 'inverseText', border: ['inverseText', 'inactive', 'subtle', 'promptBorder'],
+    text: 'text', dim: 'inactive', muted: 'subtle',
+    chip: 'inverseText', chipHover: 'subtle', chipActive: 'claude', chipActiveText: 'inverseText',
   },
   orange: {
     fill: ['#dd895a', '#ed9a6a', '#ffab75'],
@@ -46,12 +49,12 @@ export const palettes: Record<ThemeChoice, Palette> = {
     chip: '#283044', chipHover: '#323c54', chipActive: '#5b8def', chipActiveText: '#10131b',
   },
   mono: {
-    fill: ['text-secondary', 'warning', 'error'],
-    week: ['text-muted', 'warning', 'error'],
-    track: 'surface-3', empty: 'surface-2',
-    card: 'surface-1', border: ['surface-1', 'surface-2', 'surface-3', 'surface-3'],
-    text: 'text-primary', dim: 'text-secondary', muted: 'text-muted',
-    chip: 'surface-2', chipHover: 'surface-3', chipActive: 'text-primary', chipActiveText: 'surface-0',
+    fill: ['text', 'warning', 'error'],
+    week: ['inactive', 'warning', 'error'],
+    track: 'subtle', empty: 'inactive',
+    card: 'inverseText', border: ['inverseText', 'inactive', 'subtle', 'promptBorder'],
+    text: 'text', dim: 'inactive', muted: 'subtle',
+    chip: 'inverseText', chipHover: 'subtle', chipActive: 'text', chipActiveText: 'inverseText',
   },
 };
 

@@ -1,12 +1,12 @@
 {
   "name": "glowbar",
-  "version": "2.2.1",
-  "description": "查看本机 Codex 的订阅额度与重置时间。",
+  "version": "2.10.0",
+  "description": "Codex subscription usage and reset times · 查看 Codex 的订阅额度与重置时间。",
   "skills": "./codex-skills/",
   "interface": {
     "displayName": "Glowbar",
-    "shortDescription": "Codex 订阅额度",
-    "longDescription": "查看蓝色 5h、1w 用量双环及悬停详情。面板边缘随 5h 用量变化。",
+    "shortDescription": "Codex usage limits · Codex 订阅额度",
+    "longDescription": "5h and weekly usage rings with reset times; follows light and dark mode. 5 小时与每周用量双环和重置时间，跟随浅色/深色模式。",
     "category": "Productivity",
     "capabilities": [
       "Read"

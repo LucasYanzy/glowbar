@@ -47,7 +47,7 @@ test('the desktop adds two independently expiring fills at the composer edge', {
   await clock.advance(2);
   const waiting = await ui.findAll({ type: 'Box' });
   // Default colors are theme names, so they follow the app's light and dark themes.
-  expect([trackColor(waiting, '5h'), trackColor(waiting, '1w')]).toEqual(['surface-2', 'surface-2']);
+  expect([trackColor(waiting, '5h'), trackColor(waiting, '1w')]).toEqual(['inactive', 'inactive']);
   expect([fillWidth(waiting, '5h'), fillWidth(waiting, '1w')]).toEqual([0, 0]);
 
   await $.session.measure({ context: { window: 50 }, changed: ['rateLimits'], rateLimits: [
@@ -76,7 +76,7 @@ test('the desktop adds two independently expiring fills at the composer edge', {
   // It slides up into place over a few frames.
   await clock.advance(300);
   expect((await ui.find({ key: 'usage-details' }))?.props).toMatchObject({
-    width: 50, height: 3.3, bottom: 0.38 - 0.025 + 1.08 * 1.5, borderColor: 'surface-3', backgroundColor: 'surface-1',
+    width: 50, height: 3.3, bottom: 0.38 - 0.025 + 1.08 * 1.5, borderColor: 'promptBorder', backgroundColor: 'inverseText',
   });
   const card = async () => (await ui.find({ key: 'usage-card' }))?.props.props as
     { rows: { usage: string; reset: string; color: string }[]; title: string } | undefined;
@@ -120,7 +120,7 @@ test('the desktop adds two independently expiring fills at the composer edge', {
 
   await clock.advance(Date.parse(later) - now);
   const expired = await ui.findAll({ type: 'Box' });
-  expect([trackColor(expired, '5h'), trackColor(expired, '1w')]).toEqual(['surface-2', 'surface-3']);
+  expect([trackColor(expired, '5h'), trackColor(expired, '1w')]).toEqual(['inactive', 'subtle']);
   expect([fillColor(expired, '5h'), fillColor(expired, '1w')]).toEqual([undefined, 'error']);
   await ui.pointer({ type: 'enter', x: 1, y: 0, in: 'usage-hover' });
   await clock.advance(300);

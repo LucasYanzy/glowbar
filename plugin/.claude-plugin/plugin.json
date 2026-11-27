@@ -1,10 +1,22 @@
 {
   "name": "glowbar",
-  "author": {
-    "name": "Glowbar"
-  },
   "version": "2.10.0",
   "description": "Claude 5h and weekly usage bars above the Claude Code composer · 输入框上方的 5 小时与每周用量条",
+  "author": {
+    "name": "LucasYanzy",
+    "url": "https://github.com/LucasYanzy"
+  },
+  "homepage": "https://lucasyanzy.github.io/glowbar/",
+  "repository": "https://github.com/LucasYanzy/glowbar",
+  "license": "MIT",
+  "keywords": [
+    "usage",
+    "rate-limit",
+    "quota",
+    "statusline",
+    "claude-desktop",
+    "mascot"
+  ],
   "mcpServers": "./.claude-mcp.json",
   "types": "./types/index.d.ts",
   "userConfig": {

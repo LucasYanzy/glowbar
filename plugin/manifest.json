@@ -2,14 +2,34 @@
   "manifest_version": "0.3",
   "name": "glowbar",
   "display_name": "Glowbar",
-  "version": "2.2.1",
-  "description": "Claude 订阅额度与重置倒计时。",
-  "author": {"name": "Glowbar"},
+  "version": "2.10.0",
+  "description": "Claude subscription usage and reset times · Claude 订阅额度与重置倒计时。",
+  "author": {
+    "name": "LucasYanzy",
+    "url": "https://github.com/LucasYanzy"
+  },
   "server": {
     "type": "node",
     "entry_point": "server/index.cjs",
-    "mcp_config": {"command": "node", "args": ["${__dirname}/server/index.cjs"]}
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/server/index.cjs"
+      ]
+    }
   },
-  "tools": [{"name": "glowbar_get", "description": "Show Claude subscription usage and reset times."}],
-  "compatibility": {"platforms": ["darwin"], "runtimes": {"node": ">=18"}}
+  "tools": [
+    {
+      "name": "glowbar_get",
+      "description": "Show Claude subscription usage and reset times."
+    }
+  ],
+  "compatibility": {
+    "platforms": [
+      "darwin"
+    ],
+    "runtimes": {
+      "node": ">=18"
+    }
+  }
 }
