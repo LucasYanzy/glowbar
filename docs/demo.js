@@ -102,17 +102,18 @@
 
   // ---- State ---------------------------------------------------------------
   const state = {
-    used5: 41, used1: 18, mascot: 'crab', size: 'medium', palette: 'auto', bar: 'medium',
+    used5: 41, used1: 18, mascot: 'crab', size: 'medium', palette: 'orange', bar: 'medium',
     pose: 'idle', frame: 0, hovered: false, pinned: false, hovering: false, settings: false,
   };
   let poseTimer;
   const lang = () => document.body.dataset.lang;
   const level = () => (state.used5 >= 85 ? 'critical' : state.used5 >= 60 ? 'low' : 'ok');
   const palettes = {
-    auto: () => ({ fill: ['var(--accent)', 'var(--warn)', 'var(--err)'] }),
+    // Each theme stays in its hue and brightens as the window fills, like the plugin.
+    auto: () => ({ fill: ['var(--accent)', 'var(--accent)', 'var(--accent)'] }),
     orange: () => ({ fill: ['#dd895a', '#ed9a6a', '#ffab75'] }),
-    blue: () => ({ fill: ['#5b8def', '#e3a33b', '#e5534b'] }),
-    mono: () => ({ fill: ['var(--dim)', 'var(--warn)', 'var(--err)'] }),
+    blue: () => ({ fill: ['#4f86ec', '#6b9cf5', '#93b8ff'] }),
+    mono: () => ({ fill: ['var(--muted)', 'var(--dim)', 'var(--text)'] }),
   };
   const tone = p => (p >= 85 ? 2 : p >= 60 ? 1 : 0);
   const color = p => palettes[state.palette]().fill[tone(p)];
@@ -164,7 +165,7 @@
   const options = {
     mascot: [['crab', 'Crab', '螃蟹'], ['firefly', 'Firefly', '萤火虫'], ['bot', 'Robot', '机器人'], ['none', 'Hide', '隐藏']],
     size: [['small', 'Small', '小'], ['medium', 'Medium', '中'], ['large', 'Large', '大']],
-    palette: [['auto', 'Auto', '自动'], ['orange', 'Orange', '橙'], ['blue', 'Blue', '蓝'], ['mono', 'Mono', '单色']],
+    palette: [['orange', 'Orange', '橙'], ['auto', 'Auto', '自动'], ['blue', 'Blue', '蓝'], ['mono', 'Mono', '单色']],
     bar: [['thin', 'Thin', '细'], ['medium', 'Medium', '中'], ['thick', 'Thick', '粗']],
   };
   const renderChips = () => {
@@ -214,7 +215,13 @@
   const m = $('mascot');
   m.addEventListener('mouseenter', () => { state.hovered = true; hover(true); });
   m.addEventListener('mouseleave', () => { state.hovered = false; hover(false); });
-  m.addEventListener('click', () => { state.settings = !state.settings; state.pinned = false; render(); });
+  // A click pokes the mascot; a double click opens settings, as in the plugin.
+  m.addEventListener('click', () => {
+    clearTimeout(poseTimer);
+    state.pose = ['done', 'send', 'typing'][Math.floor(Math.random() * 3)];
+    poseTimer = setTimeout(() => { state.pose = 'idle'; }, 700);
+  });
+  m.addEventListener('dblclick', () => { state.settings = !state.settings; state.pinned = false; render(); });
   $('gear').addEventListener('click', () => { state.settings = true; state.pinned = false; render(); });
   $('close').addEventListener('click', () => { state.settings = false; render(); });
   $('s5').addEventListener('input', e => { state.used5 = Number(e.target.value); render(); });

@@ -20,12 +20,13 @@ Hover for exact numbers and reset times. A pixel mascot keeps you company.
 ## Features
 
 - **Two bars, zero clutter.** The 5-hour window sits on the composer's edge and the weekly window just above it. No extra row, nothing covering the conversation. The ends taper softly into the composer's rounded corners.
-- **Follows your theme.** By default Glowbar paints with Claude Code's own theme colors, so light, dark and custom themes just work. You can pin Orange, Blue or Mono instead.
-- **Warns before you hit the wall.** At 60% a bar turns your theme's warning color; at 85% it turns the error color and gets thicker.
-- **Hover, click, pin.** Hover the bars for a card with percent used and reset times. Click to pin the card while you plan your next prompt; the card's ⚙ opens settings.
+- **Your colors.** Orange by default. **Auto** paints with Claude Code's own theme colors, so it follows light, dark and custom themes; Blue and Mono are there too.
+- **Warns before you hit the wall.** A bar brightens as its window fills, within its own color, and past 85% it thickens.
+- **Hover, click, pin.** Hover the bars for a card with percent used and reset times. Click the bars to pin the card while you plan your next prompt; the card's ⚙ opens settings.
 - **Readable resets.** Under a day: "resets in 29 min". Beyond: "resets Thu 12/3 23:00", in your local time. English or Chinese, following your system.
-- **A mascot that pays attention.** Pick a crab, a firefly or a robot. It breathes, blinks and waves while idle; snaps, flutters or scans while Claude works; cheers when a reply lands; sweats near your limit; and dozes off after five quiet minutes. The firefly's tail and the robot's antenna light show your 5-hour status. Motion pauses when your system asks for reduced motion and while the window isn't focused.
-- **Settings where you are.** Click the mascot or run `/glowbar`.
+- **A mascot with a life of its own.** Pick a crab (the default), a firefly or a robot. While idle it does something different every time: blinks, looks around, waves, hops, wanders sideways, dances. It snaps, flutters or scans while Claude works, cheers when a reply lands, sweats near your limit and dozes off after five quiet minutes. The firefly's tail and the robot's antenna light show your 5-hour status. Motion pauses when your system asks for reduced motion and while the window isn't focused.
+- **Play with it.** Its eyes follow your pointer. Click to poke it (it hops, spins, blushes or sends hearts); rub back and forth to pet it. **Double-click for settings.**
+- **See it all in 16 seconds.** Run `/glowbar demo` to watch usage climb, colors brighten and every mood play out, without waiting for real usage.
 
 ## Install
 
@@ -45,21 +46,21 @@ Update with `claude plugin update glowbar@glowbar`; uninstall with `claude plugi
 
 ## Settings
 
-Click the mascot, the ⚙ on the usage card, or run `/glowbar`. Changes apply at once and are kept across sessions.
+Double-click the mascot, click the ⚙ on the usage card, or run `/glowbar`. Changes apply at once and are kept across sessions.
 
 | Setting | Choices |
 | --- | --- |
-| Mascot | Crab · Firefly · Robot · Hide |
+| Mascot | Crab (default) · Firefly · Robot · Hide |
 | Size | Small · Medium · Large |
 | Motion | On · Off |
-| Colors | Auto (follows your theme) · Orange · Blue · Mono |
+| Colors | Orange (default) · Auto (follows your Claude theme) · Blue · Mono |
 | Bars | Thin · Medium · Thick |
 | Ends | How far the bars stop short of the composer's corners |
 | Language | System · 中文 · English |
 
 ## Codex
 
-Glowbar also installs as a Codex plugin with a usage panel showing 5-hour and weekly rings; it follows light and dark mode.
+On Codex, Glowbar is blue and its mascot is the robot. It installs as a Codex plugin with a usage panel showing 5-hour and weekly rings; the panel follows light and dark mode.
 
 ```bash
 git clone https://github.com/LucasYanzy/glowbar.git && codex plugin marketplace add "$PWD/glowbar"
