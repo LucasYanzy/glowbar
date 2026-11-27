@@ -216,10 +216,11 @@ export const register: Register = (on, options) => {
     ];
     const hoverBottom = Math.max(0, edgeOffset);
     const tooltipBottom = Math.max(0.48, 0.38 + edgeOffset + 1.08 * scale);
-    // Title plus two rows of two lines, inside a rounded border.
-    const tooltipHeight = 7.3;
-    const tooltipWidth = Math.min(40, width);
-    const canShowDetails = tooltipWidth >= 36 && floatRows >= tooltipBottom + tooltipHeight;
+    // Two one-line rows inside a rounded border.
+    const tooltipHeight = 4.3;
+    const tooltipWidth = Math.min(46, width);
+    const meter = 12;
+    const canShowDetails = tooltipWidth >= 46 && floatRows >= tooltipBottom + tooltipHeight;
 
     return (
       <Box width={0} height={0}>
@@ -257,17 +258,28 @@ export const register: Register = (on, options) => {
             right={right} width={tooltipWidth} height={tooltipHeight} backgroundColor="#25211f"
             borderStyle="round" borderColor="#533d31" paddingX={1} paddingY={0.15}
             flexDirection="column">
-            <Text color="#f9eee6" bold wrap="truncate">Claude 用量</Text>
-            {bars.map(({ duration, label, colors }) => {
+            {bars.map(({ duration, label, used, track, colors }) => {
               const quota = data.claude.windows.find(window => window.duration === duration);
               const details = describeQuota(quota, data.now);
+              const percent = used ?? 0;
+              const color = colors[percent >= 85 ? 2 : percent >= 60 ? 1 : 0];
               return (
-                <Box key={label} flexDirection="row">
-                  <Box width={4} flexShrink={0}>
-                    <Text color={colors[2]} bold>{label}</Text>
+                <Box key={label} flexDirection="row" height={1}>
+                  <Box width={3} flexShrink={0}>
+                    <Text color="#f9eee6" bold>{label}</Text>
                   </Box>
-                  <Box flexDirection="column" flexGrow={1}>
-                    <Text color={colors[2]} wrap="truncate">{details.usage}</Text>
+                  <Box key="meter" width={meter} height={1} flexShrink={0}>
+                    <Box position="absolute" top={0.36} left={0} width={meter} height={0.28} padding={0}
+                      backgroundColor={used === null ? '#4a433e' : track} />
+                    {percent > 0 && (
+                      <Box position="absolute" top={0.36} left={0} width={meter * percent / 100} height={0.28}
+                        padding={0} backgroundColor={color} />
+                    )}
+                  </Box>
+                  <Box width={10} flexShrink={0} justifyContent="flex-end">
+                    <Text color={used === null ? '#8a7f77' : colors[2]}>{details.usage}</Text>
+                  </Box>
+                  <Box marginLeft={2} flexGrow={1}>
                     <Text color="#c8b6aa" wrap="truncate">{details.reset}</Text>
                   </Box>
                 </Box>

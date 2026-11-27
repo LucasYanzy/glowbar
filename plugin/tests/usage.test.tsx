@@ -62,12 +62,14 @@ test('the desktop adds two independently expiring fills at the composer edge', a
   await clock.advance(120);
   expect(await ui.find({ key: 'usage-details' })).toBeUndefined();
   await clock.advance(120);
-  expect(await ui.find({ type: 'Text', text: /剩余 59% · 已用 41%/ })).toBeDefined();
-  expect(await ui.find({ type: 'Text', text: /剩余 9% · 已用 91%/ })).toBeDefined();
+  expect(await ui.find({ type: 'Text', text: /^已用 41%$/ })).toBeDefined();
+  expect(await ui.find({ type: 'Text', text: /^已用 91%$/ })).toBeDefined();
   expect(await ui.find({ type: 'Text', text: /2 小时 25 分后重置/ })).toBeDefined();
-  // The title and both windows stack vertically instead of squeezing into columns.
+  // Beyond a day the local reset moment reads better than a long countdown.
+  expect(await ui.find({ type: 'Text', text: /^\d+\/\d+ 周. \d\d:\d\d 重置$/ })).toBeDefined();
+  // Both windows stack as one compact row each.
   expect((await ui.find({ key: 'usage-details' }))?.props).toMatchObject({
-    flexDirection: 'column', width: 40, height: 7.3,
+    flexDirection: 'column', width: 46, height: 4.3,
   });
   await ui.pointer({ type: 'leave', x: 1, y: 0, in: 'usage-hover' });
   await clock.advance(120);
@@ -99,8 +101,8 @@ test('the desktop adds two independently expiring fills at the composer edge', a
     .toEqual(['#efb581']);
   await ui.pointer({ type: 'enter', x: 1, y: 0, in: 'usage-hover' });
   await clock.advance(240);
-  expect(await ui.find({ type: 'Text', text: /已到重置时间/ })).toBeDefined();
-  expect(await ui.find({ type: 'Text', text: /剩余 9% · 已用 91%/ })).toBeDefined();
+  expect(await ui.find({ type: 'Text', text: /^等待新额度$/ })).toBeDefined();
+  expect(await ui.find({ type: 'Text', text: /^已用 91%$/ })).toBeDefined();
   await ui.pointer({ type: 'leave', x: 1, y: 0, in: 'usage-hover' });
   await clock.advance(120);
   const nextWindow = Date.parse(later) / 1000 + 18_000;

@@ -31,22 +31,21 @@ export function windowUsage(provider: Provider, duration: number, now: number) {
   return quota && (!quota.reset || quota.reset * 1000 > now) ? quota.used : null;
 }
 
-const resetFormat = new Intl.DateTimeFormat('zh-CN', {
-  month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-});
+const resetDate = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric' });
+const resetTime = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
+// One short line per window: used percent and when it resets.
+// Under a day the countdown reads better; beyond that, the local reset moment does.
 export function describeQuota(quota: Quota | undefined, now: number) {
-  if (!quota) return { usage: '等待同步', reset: '收到额度后显示重置时间' };
-  if (quota.reset && quota.reset * 1000 <= now) {
-    return { usage: '已到重置时间', reset: '等待新一轮额度' };
-  }
-  const percent = (value: number) => Number(value.toFixed(2)) + '%';
-  const usage = `剩余 ${percent(100 - quota.used)} · 已用 ${percent(quota.used)}`;
-  if (!quota.reset) return { usage, reset: '重置时间未提供' };
-  const minutes = Math.ceil((quota.reset * 1000 - now) / 60_000);
-  const days = Math.floor(minutes / 1440);
-  const hours = Math.floor(minutes % 1440 / 60);
-  const countdown = days ? `${days} 天 ${hours} 小时`
-    : hours ? `${hours} 小时 ${minutes % 60} 分` : `${minutes} 分钟`;
-  return { usage, reset: `${countdown}后重置 · ${resetFormat.format(quota.reset * 1000)}` };
+  if (!quota) return { usage: '—', reset: '等待同步' };
+  if (quota.reset && quota.reset * 1000 <= now) return { usage: '—', reset: '等待新额度' };
+  const usage = `已用 ${Math.round(quota.used)}%`;
+  if (!quota.reset) return { usage, reset: '重置时间未知' };
+  const at = quota.reset * 1000;
+  const minutes = Math.max(1, Math.ceil((at - now) / 60_000));
+  if (minutes < 60) return { usage, reset: `${minutes} 分钟后重置` };
+  if (minutes < 1440) return { usage, reset: `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分后重置` };
+  const date = new Date(at);
+  return { usage, reset: `${resetDate.format(date)} ${weekdays[date.getDay()]} ${resetTime.format(date)} 重置` };
 }
