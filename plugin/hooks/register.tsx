@@ -11,7 +11,6 @@ import { addSample, forecast, LOOKBACK } from './forecast';
 import type { Forecast, History } from './forecast';
 import type { PaceLine } from './usage-card';
 import type { Settings } from './settings';
-import type { SettingsRow } from './settings-card';
 
 const display = atom({ plugin: 'glowbar', key: 'display' } as const, {
   now: 0, claude: waiting,
@@ -37,7 +36,6 @@ type Session = {
   poseTimer?: Timer;
   pose?: MascotPose;
   settings: Settings;
-  settingsOpen?: boolean;
   hoverTimer?: Timer;
   hovering?: boolean;
   // 0 hidden, 1–3 the frames of a card sliding in or out.
@@ -74,6 +72,18 @@ async function change($: EngineInterface, session: Session, patch: Partial<Setti
   session.settings = { ...session.settings, ...patch };
   await $.store.set('settings', session.settings);
   $.ui.invalidate('ui.render');
+}
+
+// Settings open in the desktop app's own pane: never clipped by the space
+// beside the composer, and with native buttons.
+const SETTINGS_PANE = 'glowbar-settings';
+
+async function openSettings($: EngineInterface, session: Session) {
+  session.pinned = false;
+  session.hovering = false;
+  slide($, session, false);
+  const zh = resolveLanguage(session.settings.language) === 'zh';
+  await $.ui.open({ id: SETTINGS_PANE, title: zh ? 'Glowbar 设置' : 'Glowbar settings' }).catch(() => undefined);
 }
 
 function animates(session: Session) {
@@ -336,7 +346,6 @@ export const register: Register = (on, options) => {
     const zh = resolveLanguage(session.settings.language) === 'zh';
     if (e.args.trim() === 'demo') {
       session.demoStart = await $.clock.now();
-      session.settingsOpen = false;
       session.pinned = false;
       session.demoTimer?.cancel();
       session.demoTimer = $.clock.every(150, async () => {
@@ -352,11 +361,8 @@ export const register: Register = (on, options) => {
       return { text: zh ? 'Glowbar 演示开始（16 秒）：用量从 0 涨到 100%，变色、工作、完成、冒汗、睡觉。'
         : 'Glowbar demo (16 s): usage climbs to 100%, colors change, the mascot works, cheers, sweats and naps.' };
     }
-    session.settingsOpen = true;
-    session.hovering = false;
-    slide($, session, true);
-    return { text: resolveLanguage(session.settings.language) === 'zh'
-      ? '已打开 Glowbar 设置（输入框右上角）。' : 'Opened Glowbar settings above the prompt.' };
+    await openSettings($, session);
+    return { text: zh ? '已打开 Glowbar 设置面板。' : 'Opened the Glowbar settings pane.' };
   });
 
   // A row in the desktop app's right-click menu, wherever the person right-clicks.
@@ -365,12 +371,7 @@ export const register: Register = (on, options) => {
     const { Button, Text } = $.ui.resolve(e);
     const zh = resolveLanguage(session.settings.language) === 'zh';
     return (
-      <Button key="glowbar-settings" onPress={() => {
-        session.settingsOpen = true;
-        session.hovering = false;
-        session.pinned = false;
-        slide($, session, true);
-      }}>
+      <Button key="glowbar-settings" onPress={() => openSettings($, session)}>
         {zh ? 'Glowbar 设置' : 'Glowbar settings'} <Text dimColor>{zh ? '吉祥物、配色、用量条' : 'Mascot, colors, bars'}</Text>
       </Button>
     );
@@ -385,14 +386,11 @@ export const register: Register = (on, options) => {
     }
     if (session.active && e.surface === 'desktop' && e.data === 'glowbar:pin') {
       session.pinned = !session.pinned;
-      if (!session.settingsOpen) slide($, session, session.pinned || Boolean(session.hovering));
+      slide($, session, session.pinned || Boolean(session.hovering));
       return {};
     }
     if (session.active && e.surface === 'desktop' && e.data === 'glowbar:settings') {
-      session.settingsOpen = !session.settingsOpen;
-      session.hovering = false;
-      session.pinned = false;
-      slide($, session, session.settingsOpen);
+      await openSettings($, session);
       return {};
     }
     const entered = e.data === 'glowbar:enter';
@@ -406,9 +404,55 @@ export const register: Register = (on, options) => {
     session.hoverTimer = $.clock.after(entered ? 200 : 450, () => {
       session.hoverTimer = undefined;
       session.hovering = entered;
-      if (!session.settingsOpen && !session.pinned) slide($, session, entered);
+      if (!session.pinned) slide($, session, entered);
     });
     return {};
+  });
+
+  on('ui.render', { component: 'Pane', requestId: SETTINGS_PANE }, async ($, e) => {
+    const { Box, Button, Text } = $.ui.resolve(e);
+    const { settings } = session;
+    const t = strings[resolveLanguage(settings.language)];
+    type Row = { id: string; title: string; choices: { label: string; value: string; active: boolean }[] };
+    const rows: Row[] = [
+      { id: 'mascot', title: t.mascot, choices: (['crab', 'firefly', 'bot', 'none'] as const).map(kind => (
+        { label: t[kind], value: kind, active: settings.mascot === kind })) },
+      { id: 'size', title: t.size, choices: (['small', 'medium', 'large'] as const).map(size => (
+        { label: t[size], value: size, active: settings.size === size })) },
+      { id: 'motion', title: t.motion, choices: [
+        { label: t.on, value: 'on', active: settings.motion }, { label: t.off, value: 'off', active: !settings.motion }] },
+      { id: 'theme', title: t.theme, choices: ([['orange', t.orange], ['auto', t.themeAuto], ['blue', t.blue], ['mono', t.mono]] as const)
+        .map(([value, label]) => ({ label, value, active: settings.theme === value })) },
+      { id: 'bar', title: t.bar, choices: ([['thin', t.thin], ['medium', t.medium], ['thick', t.thick]] as const)
+        .map(([value, label]) => ({ label, value, active: settings.bar === value })) },
+      { id: 'inset', title: t.inset, choices: ([['small', t.less], ['medium', t.medium], ['large', t.more]] as const)
+        .map(([value, label]) => ({ label, value, active: settings.inset === value })) },
+      { id: 'alerts', title: t.alertsTitle, choices: [
+        { label: t.on, value: 'on', active: settings.alerts }, { label: t.off, value: 'off', active: !settings.alerts }] },
+      { id: 'language', title: t.language, choices: [
+        { label: t.auto, value: 'auto', active: settings.language === 'auto' },
+        { label: '中文', value: 'zh', active: settings.language === 'zh' },
+        { label: 'English', value: 'en', active: settings.language === 'en' }] },
+    ];
+    const zh = resolveLanguage(settings.language) === 'zh';
+    return (
+      <Box flexDirection="column" gap={1}>
+        {rows.map(row => (
+          <Box key={row.id} flexDirection="column">
+            <Text bold>{row.title}</Text>
+            <Box flexDirection="row" gap={1}>
+              {row.choices.map(choice => (
+                <Button key={`${row.id}-${choice.value}`} label={choice.label}
+                  variant={choice.active ? 'primary' : undefined}
+                  onPress={() => change($, session, patches[`${row.id}:${choice.value}`] ?? {})} />
+              ))}
+            </Box>
+          </Box>
+        ))}
+        <Text dimColor>{zh ? '改动立即生效并自动保存。输入 /glowbar demo 看 16 秒演示。'
+          : 'Changes apply at once and are saved. Run /glowbar demo for a 16-second tour.'}</Text>
+      </Box>
+    );
   });
 
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
@@ -493,34 +537,6 @@ export const register: Register = (on, options) => {
       const details = describeQuota(quota, data.now, t);
       return { label, percent: used, color: colors[tone(used ?? 0)], usage: details.usage, reset: details.reset };
     });
-    const settingsPitch = 1.25;
-    const settingsWidth = Math.min(46, width);
-    const rows: SettingsRow[] = [
-      { id: 'mascot', title: t.mascot, choices: (['crab', 'firefly', 'bot', 'none'] as const).map(kind => (
-        { label: t[kind], value: kind, active: settings.mascot === kind })) },
-      { id: 'size', title: t.size, choices: (['small', 'medium', 'large'] as const).map(size => (
-        { label: t[size], value: size, active: settings.size === size })) },
-      { id: 'motion', title: t.motion, choices: [
-        { label: t.on, value: 'on', active: settings.motion },
-        { label: t.off, value: 'off', active: !settings.motion },
-      ] },
-      { id: 'theme', title: t.theme, choices: ([['auto', t.themeAuto], ['orange', t.orange], ['blue', t.blue], ['mono', t.mono]] as const)
-        .map(([value, label]) => ({ label, value, active: settings.theme === value })) },
-      { id: 'bar', title: t.bar, choices: ([['thin', t.thin], ['medium', t.medium], ['thick', t.thick]] as const).map(
-        ([value, label]) => ({ label, value, active: settings.bar === value })) },
-      { id: 'inset', title: t.inset, choices: ([['small', t.less], ['medium', t.medium], ['large', t.more]] as const).map(
-        ([value, label]) => ({ label, value, active: settings.inset === value })) },
-      { id: 'alerts', title: t.alertsTitle, choices: [
-        { label: t.on, value: 'on', active: settings.alerts },
-        { label: t.off, value: 'off', active: !settings.alerts },
-      ] },
-      { id: 'language', title: t.language, choices: [
-        { label: t.auto, value: 'auto', active: settings.language === 'auto' },
-        { label: '中文', value: 'zh', active: settings.language === 'zh' },
-        { label: 'English', value: 'en', active: settings.language === 'en' },
-      ] },
-    ];
-    const settingsHeight = (rows.length + 1) * settingsPitch + 0.4;
     const mascotProps = { pose, scale, motion, level };
 
     return (
@@ -571,21 +587,12 @@ export const register: Register = (on, options) => {
               height={mascotHeight} props={mascotProps} />}
           </Box>
         )}
-        {cardShown && !session.settingsOpen && canShowUsage && (
+        {cardShown && canShowUsage && (
           <Box key="usage-details" position="absolute" anchor="above" bottom={usageBottom - (demo?.card ? 0 : rise)}
             right={usageRight} width={usageWidth} height={usageHeight} backgroundColor={palette.card}
             borderStyle="round" borderColor={demo?.card ? palette.border[3] : cardBorder} paddingX={1} paddingY={0.15}>
             <Client key="usage-card" module="./usage-card.ts" width={usageWidth - 2} height={4}
               props={{ rows: usageRows, palette, width: usageWidth - 2, pinned: Boolean(session.pinned), title: t.usageTitle, pace: paceLine }} />
-          </Box>
-        )}
-        {session.settingsOpen && cardShown && (
-          <Box key="settings" position="absolute" anchor="above" bottom={cardBottom - rise}
-            right={right} width={settingsWidth} height={settingsHeight} backgroundColor={palette.card}
-            borderStyle="round" borderColor={cardBorder} paddingX={1} paddingY={0.2}>
-            <Client key="settings-card" module="./settings-card.ts" width={settingsWidth - 2}
-              height={settingsHeight - 0.4}
-              props={{ title: `Glowbar · ${t.settings}`, rows, pitch: settingsPitch, width: settingsWidth - 2, palette }} />
           </Box>
         )}
       </Box>

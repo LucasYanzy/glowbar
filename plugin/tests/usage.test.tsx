@@ -18,7 +18,7 @@ const abovePrompt = {
 type Drawn = { props: Record<string, unknown> };
 // Each bar is a container keyed bar-5h / bar-1w holding tapered fill and track segments.
 const bar = (boxes: Drawn[], label: string) => boxes.find(box => box.props.key === `bar-${label}`)?.props;
-const parts = (boxes: Drawn[], label: string, kind: 'fill' | 'track') =>
+const parts = (boxes: Drawn[], label: string, kind: 'fill' | 'track' | 'ghost') =>
   boxes.filter(box => String(box.props.key ?? '').startsWith(`${label}-${kind}-`));
 const fillWidth = (boxes: Drawn[], label: string) =>
   Number(parts(boxes, label, 'fill').reduce((sum, box) => sum + Number(box.props.width), 0).toFixed(2));
@@ -171,7 +171,7 @@ test('the user can hide the mascot and adjust both tracks', {
   await ui.unmount();
 });
 
-test('clicking the mascot opens settings that persist and apply', {
+test('a double click on the mascot opens the settings pane, whose buttons apply and persist', {
   options: { language: 'English' },
 }, async ($, on) => {
   const clock = mock.clock(on, { now });
@@ -181,6 +181,8 @@ test('clicking the mascot opens settings that persist and apply', {
   on('store.set', (_host, e) => { stored.set(e.key, e.value); return { value: undefined }; });
   const toasts: string[] = [];
   on('ui.toast', (_host, e) => { toasts.push(e.text); return { value: undefined }; });
+  const opened: string[] = [];
+  on('ui.open', (_host, e) => { opened.push(e.id); return { value: { isPlaced: true } }; });
   on('session.start', (_host, e) => ({ cwd: e.cwd }));
   on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: false } }));
   on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
@@ -188,52 +190,45 @@ test('clicking the mascot opens settings that persist and apply', {
   const ui = await $.ui.mount(prompt);
   const mascot = async () => (await ui.find({ key: 'mascot' }))?.props;
   expect(await mascot()).toMatchObject({ module: expect.stringContaining('crab') });
-  expect(await ui.find({ key: 'settings' })).toBeUndefined();
   // The first run says where the settings are, once.
   expect(toasts).toHaveLength(1);
   expect(stored.get('onboarded')).toBe(true);
-  // One click is a poke; a double click opens settings.
+  // One click is a poke; a double click opens the settings pane.
   const tap = async () => {
     await ui.pointer({ type: 'down', x: 1, y: 0, button: 'left', in: 'mascot' });
     await ui.pointer({ type: 'up', x: 1, y: 0, button: 'left', in: 'mascot' });
   };
   await tap();
-  expect(await ui.find({ key: 'settings' })).toBeUndefined();
+  expect(opened).toHaveLength(0);
   await tap();
-  await clock.advance(200);
-  expect(await ui.find({ key: 'settings' })).toBeDefined();
-  expect((await ui.find({ key: 'settings-card' }))?.props).toMatchObject({
-    props: { title: 'Glowbar · Settings' },
-  });
-  // Each row is a segmented control from column 11 to 44; rows sit every 1.25 lines.
-  const click = async (x: number, y: number) => {
-    await ui.pointer({ type: 'down', x, y, button: 'left', in: 'settings-card' });
-    await ui.pointer({ type: 'up', x, y, button: 'left', in: 'settings-card' });
-  };
-  // Size row (2.65–3.65): Small 11–22, Medium 22–33, Large 33–44.
-  await click(38, 3);
+  expect(opened).toEqual(['glowbar-settings']);
+  // The pane is the desktop's own: native buttons, no space limit beside the composer.
+  const pane = await $.ui.mount({ plugin: 'glowbar', surface: 'desktop', component: 'Pane', requestId: 'glowbar-settings',
+    props: { placement: 'dock' } } as never);
+  const press = (key: string) => $.ui.press({ plugin: 'glowbar', key });
+  expect(await pane.findAll({ type: 'Button' })).toHaveLength(4 + 3 + 2 + 4 + 3 + 3 + 2 + 3);
+  await press('size-large');
   expect(stored.get('settings')).toMatchObject({ size: 'large', mascot: 'crab' });
   expect(await mascot()).toMatchObject({ props: { scale: 2 } });
-  // Colors row (5.15–6.15): Auto, Orange, Blue (27.5–35.75), Mono.
-  await click(30, 5);
+  await press('theme-blue');
   expect(trackColor(await ui.findAll({ type: 'Box' }), '5h')).toBe('#4a5163');
-  // Mascot row (1.4–2.4): Crab, Firefly (19.25–27.5), Robot (27.5–35.75), Hide (35.75–44).
-  await click(22, 1);
+  await press('mascot-firefly');
   expect(await mascot()).toMatchObject({ module: expect.stringContaining('firefly') });
-  await click(30, 1);
+  await press('mascot-bot');
   expect(await mascot()).toMatchObject({ module: expect.stringContaining('bot') });
-  // Bars row (6.4–7.4): Thin, Medium, Thick (33–44).
-  await click(38, 6);
+  await press('bar-thick');
   expect(bar(await ui.findAll({ type: 'Box' }), '5h')).toMatchObject({ height: 0.13 });
-  await click(40, 1);
+  await press('mascot-none');
   expect(await mascot()).toBeUndefined();
-  // Language row (10.15–11.15), below the pace-alert row: System, 中文 (22–33), English.
-  await click(26, 10);
-  expect((await ui.find({ key: 'settings-card' }))?.props).toMatchObject({ props: { title: 'Glowbar · 设置' } });
-  // ✕ at the title row's right end; the card slides away.
-  await click(42, 0);
-  await clock.advance(200);
-  expect(await ui.find({ key: 'settings' })).toBeUndefined();
+  // The active choice is the primary button.
+  expect((await pane.find({ key: 'mascot-none' }))?.props).toMatchObject({ variant: 'primary' });
+  await press('language-zh');
+  expect(await pane.find({ type: 'Text', text: /吉祥物/ })).toBeDefined();
+  await clock.advance(100);
+  // The usage card's gear and /glowbar open the same pane.
+  await $.command.run({ command: 'glowbar', args: '' } as never);
+  expect(opened).toEqual(['glowbar-settings', 'glowbar-settings']);
+  await pane.unmount();
   await ui.unmount();
 });
 
@@ -328,6 +323,8 @@ test('a chosen color theme stays in its hue at every usage level', () => {
 
 test('the right-click menu opens Glowbar settings', { options: { language: 'English' } }, async ($, on) => {
   const clock = mock.clock(on, { now });
+  const opened: string[] = [];
+  on('ui.open', (_host, e) => { opened.push(e.id); return { value: { isPlaced: true } }; });
   on('session.start', (_host, e) => ({ cwd: e.cwd }));
   on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: false } }));
   on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
@@ -338,7 +335,7 @@ test('the right-click menu opens Glowbar settings', { options: { language: 'Engl
   expect(await menu.find({ type: 'Text', text: /Mascot, colors, bars/ })).toBeDefined();
   await $.ui.press({ plugin: 'glowbar', key: 'glowbar-settings' });
   await clock.advance(200);
-  expect(await ui.find({ key: 'settings' })).toBeDefined();
+  expect(opened).toEqual(['glowbar-settings']);
   await menu.unmount();
   await ui.unmount();
 });
