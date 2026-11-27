@@ -46,7 +46,8 @@ test('the desktop adds two independently expiring fills at the composer edge', {
   const ui = await $.ui.mount(prompt);
   await clock.advance(2);
   const waiting = await ui.findAll({ type: 'Box' });
-  expect([trackColor(waiting, '5h'), trackColor(waiting, '1w')]).toEqual(['#6a625c', '#6a625c']);
+  // Default colors are theme names, so they follow the app's light and dark themes.
+  expect([trackColor(waiting, '5h'), trackColor(waiting, '1w')]).toEqual(['surface-2', 'surface-2']);
   expect([fillWidth(waiting, '5h'), fillWidth(waiting, '1w')]).toEqual([0, 0]);
 
   await $.session.measure({ context: { window: 50 }, changed: ['rateLimits'], rateLimits: [
@@ -64,27 +65,39 @@ test('the desktop adds two independently expiring fills at the composer edge', {
   const outer = parts(boxes, '5h', 'fill')[0]?.props;
   expect(Number(outer?.height).toFixed(4)).toBe((0.09 * 0.35).toFixed(4));
   expect((await ui.find({ key: 'mascot' }))?.props).toMatchObject({
-    width: 2.48, height: 1.08, module: expect.stringContaining('crab'), props: { pose: 'idle', scale: 1, motion: true },
+    width: 2.48 * 1.5, height: 1.08 * 1.5, module: expect.stringContaining('crab'),
+    props: { pose: 'idle', scale: 1.5, motion: true, level: 'ok' },
   });
   expect([[fillColor(boxes, '5h'), fillWidth(boxes, '5h')], [fillColor(boxes, '1w'), fillWidth(boxes, '1w')]])
-    .toEqual([['#dd895a', 33.66], ['#efb581', 74.71]]);
+    .toEqual([['claude', 33.66], ['error', 74.71]]);
   await ui.pointer({ type: 'enter', x: 1, y: 0, in: 'usage-hover' });
   await clock.advance(120);
   expect(await ui.find({ key: 'usage-details' })).toBeUndefined();
-  await clock.advance(120);
-  expect(await ui.find({ type: 'Text', text: /^已用 41%$/ })).toBeDefined();
-  expect(await ui.find({ type: 'Text', text: /^已用 91%$/ })).toBeDefined();
-  expect(await ui.find({ type: 'Text', text: /2 小时 25 分后重置/ })).toBeDefined();
-  // Beyond a day the local reset moment reads better than a long countdown.
-  expect(await ui.find({ type: 'Text', text: /^\d+\/\d+ 周. \d\d:\d\d 重置$/ })).toBeDefined();
-  // Both windows stack as one compact row each.
   // It slides up into place over a few frames.
-  await clock.advance(200);
+  await clock.advance(300);
   expect((await ui.find({ key: 'usage-details' }))?.props).toMatchObject({
-    flexDirection: 'column', width: 50, height: 2.5, bottom: 0.38 - 0.025 + 1.08, borderColor: '#533d31',
+    width: 50, height: 3.3, bottom: 0.38 - 0.025 + 1.08 * 1.5, borderColor: 'surface-3', backgroundColor: 'surface-1',
   });
+  const card = async () => (await ui.find({ key: 'usage-card' }))?.props.props as
+    { rows: { usage: string; reset: string; color: string }[]; title: string } | undefined;
+  expect((await card())?.title).toBe('Claude 用量');
+  expect((await card())?.rows.map(row => row.usage)).toEqual(['已用 41%', '已用 91%']);
+  expect((await card())?.rows[0].reset).toBe('2 小时 25 分后重置');
+  // Beyond a day the local reset moment reads better than a long countdown.
+  expect((await card())?.rows[1].reset).toMatch(/^\d+\/\d+ 周. \d\d:\d\d 重置$/);
   await ui.pointer({ type: 'leave', x: 1, y: 0, in: 'usage-hover' });
-  await clock.advance(250);
+  await clock.advance(300);
+  expect(await ui.find({ key: 'usage-details' })).toBeUndefined();
+  // A click pins the card; it stays after the pointer leaves, and a second click unpins it.
+  await ui.pointer({ type: 'down', x: 1, y: 0, button: 'left', in: 'usage-hover' });
+  await ui.pointer({ type: 'up', x: 1, y: 0, button: 'left', in: 'usage-hover' });
+  await clock.advance(300);
+  await ui.pointer({ type: 'leave', x: 1, y: 0, in: 'usage-hover' });
+  await clock.advance(300);
+  expect(await ui.find({ key: 'usage-details' })).toBeDefined();
+  await ui.pointer({ type: 'down', x: 1, y: 0, button: 'left', in: 'usage-hover' });
+  await ui.pointer({ type: 'up', x: 1, y: 0, button: 'left', in: 'usage-hover' });
+  await clock.advance(300);
   expect(await ui.find({ key: 'usage-details' })).toBeUndefined();
   const band = await $.ui.mount(abovePrompt);
   expect(await band.findAll({ type: 'Box' })).toHaveLength(0);
@@ -95,7 +108,7 @@ test('the desktop adds two independently expiring fills at the composer edge', {
     seven_day: { used_percentage: 91, resets_at: Date.parse(week) / 1000 },
   } });
 
-  for (const [used, color] of [[65, '#ed9a6a'], [91, '#ffab75']] as const) {
+  for (const [used, color] of [[65, 'warning'], [91, 'error']] as const) {
     await $.session.measure({ context: { window: 50 }, changed: ['rateLimits'], rateLimits: [
       { kind: 'five_hour', percentUsed: used, resetsAt: later },
       { kind: 'seven_day', percentUsed: 91, resetsAt: week },
@@ -107,20 +120,20 @@ test('the desktop adds two independently expiring fills at the composer edge', {
 
   await clock.advance(Date.parse(later) - now);
   const expired = await ui.findAll({ type: 'Box' });
-  expect([trackColor(expired, '5h'), trackColor(expired, '1w')]).toEqual(['#6a625c', '#473a2f']);
-  expect([fillColor(expired, '5h'), fillColor(expired, '1w')]).toEqual([undefined, '#efb581']);
+  expect([trackColor(expired, '5h'), trackColor(expired, '1w')]).toEqual(['surface-2', 'surface-3']);
+  expect([fillColor(expired, '5h'), fillColor(expired, '1w')]).toEqual([undefined, 'error']);
   await ui.pointer({ type: 'enter', x: 1, y: 0, in: 'usage-hover' });
-  await clock.advance(240);
-  expect(await ui.find({ type: 'Text', text: /^等待新额度$/ })).toBeDefined();
-  expect(await ui.find({ type: 'Text', text: /^已用 91%$/ })).toBeDefined();
+  await clock.advance(300);
+  expect((await card())?.rows.map(row => [row.usage, row.reset])[0]).toEqual(['—', '等待新额度']);
+  expect((await card())?.rows[1].usage).toBe('已用 91%');
   await ui.pointer({ type: 'leave', x: 1, y: 0, in: 'usage-hover' });
-  await clock.advance(250);
+  await clock.advance(300);
   const nextWindow = Date.parse(later) / 1000 + 18_000;
   cachedWindows = [{ duration: 300, used: 0, reset: nextWindow }];
   await clock.advance(150_000);
   const afterReset = await ui.findAll({ type: 'Box' });
   expect([Boolean(bar(afterReset, '5h')), Boolean(bar(afterReset, '1w'))]).toEqual([true, true]);
-  expect([fillColor(afterReset, '5h'), fillColor(afterReset, '1w')]).toEqual([undefined, '#efb581']);
+  expect([fillColor(afterReset, '5h'), fillColor(afterReset, '1w')]).toEqual([undefined, 'error']);
   await ui.unmount();
 });
 
@@ -173,24 +186,46 @@ test('clicking the mascot opens settings that persist and apply', {
   // Size row (2.5–3.5): Small 10–17, Medium 18–26, Large 27–34.
   await click(30, 2);
   expect(stored.get('settings')).toMatchObject({ size: 'large', mascot: 'crab' });
-  expect(await mascot()).toMatchObject({ props: { scale: 1.22 } });
+  expect(await mascot()).toMatchObject({ props: { scale: 2 } });
+  // Colors row (5–6): Auto 10–16, Orange 17–25, Blue 26–32, Mono 33–39.
+  await click(28, 5);
+  expect(trackColor(await ui.findAll({ type: 'Box' }), '5h')).toBe('#4a5163');
   // Mascot row (1.25–2.25): Crab 10–16, Firefly 17–26, Robot 27–34, Hide 35–41.
   await click(20, 1);
   expect(await mascot()).toMatchObject({ module: expect.stringContaining('firefly') });
   await click(30, 1);
   expect(await mascot()).toMatchObject({ module: expect.stringContaining('bot') });
-  // Bars row (5–6): Thin 10–16, Medium 17–25, Thick 26–33.
-  await click(28, 5);
+  // Bars row (6.25–7.25): Thin 10–16, Medium 17–25, Thick 26–33.
+  await click(28, 6);
   expect(bar(await ui.findAll({ type: 'Box' }), '5h')).toMatchObject({ height: 0.13 });
   await click(37, 1);
   expect(await mascot()).toBeUndefined();
-  // Language row (7.5–8.5): System 10–18, 中文 19–25.
-  await click(21, 7);
+  // Language row (8.75–9.75): System 10–18, 中文 19–25.
+  await click(21, 9);
   expect((await ui.find({ key: 'settings-card' }))?.props).toMatchObject({ props: { title: 'Glowbar · 设置' } });
   // ✕ at the title row's right end; the card slides away.
-  await click(40, 0);
+  await click(42, 0);
   await clock.advance(200);
   expect(await ui.find({ key: 'settings' })).toBeUndefined();
+  await ui.unmount();
+});
+
+test('the mascot dozes off after five quiet minutes and wakes when you type', async ($, on) => {
+  const clock = mock.clock(on, { now });
+  on('session.start', (_host, e) => ({ cwd: e.cwd }));
+  on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: false } }));
+  on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
+  on('prompt.edit', (_host, e) => ({ text: e.text, inputText: e.inputText, cursor: 1, start: 1, end: 1 }));
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true });
+  const ui = await $.ui.mount(prompt);
+  const pose = async () => ((await ui.find({ key: 'mascot' }))?.props.props as { pose: string } | undefined)?.pose;
+  expect(await pose()).toBe('idle');
+  await clock.advance(6 * 60_000);
+  expect(await pose()).toBe('sleep');
+  await $.prompt.edit({ text: 'h', inputText: 'h', cursor: 1, start: 1, end: 1 });
+  expect(await pose()).toBe('typing');
+  await clock.advance(400);
+  expect(await pose()).toBe('idle');
   await ui.unmount();
 });
 

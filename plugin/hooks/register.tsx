@@ -4,6 +4,8 @@ import { claudeWindows, composerWindows, describeQuota, toStatusLine, waiting, w
 import type { Display, Provider, Quota } from './quota';
 import type { GlowLevel, MascotPose } from './mascot-types';
 import { insets, resolveLanguage, restore, seed, sizes, strings, thickness } from './settings';
+import { palettes, tone } from './palette';
+import type { UsageRow } from './usage-card';
 import type { Settings } from './settings';
 import type { SettingsRow } from './settings-card';
 
@@ -36,6 +38,10 @@ type Session = {
   hovering?: boolean;
   // 0 hidden, 1–3 the frames of a card sliding in or out.
   cardStep: number;
+  // A click on the bars keeps the usage card open until the next click.
+  pinned?: boolean;
+  // When you or Claude last did something; the mascot dozes off after a while.
+  lastActive: number;
   cardTimer?: Timer;
 };
 
@@ -46,6 +52,8 @@ const patches: Record<string, Partial<Settings>> = {
   'size:small': { size: 'small' }, 'size:medium': { size: 'medium' }, 'size:large': { size: 'large' },
   'bar:thin': { bar: 'thin' }, 'bar:medium': { bar: 'medium' }, 'bar:thick': { bar: 'thick' },
   'inset:small': { inset: 'small' }, 'inset:medium': { inset: 'medium' }, 'inset:large': { inset: 'large' },
+  'theme:auto': { theme: 'auto' }, 'theme:orange': { theme: 'orange' }, 'theme:blue': { theme: 'blue' },
+  'theme:mono': { theme: 'mono' },
   'motion:on': { motion: true }, 'motion:off': { motion: false },
   'language:auto': { language: 'auto' }, 'language:zh': { language: 'zh' }, 'language:en': { language: 'en' },
 };
@@ -88,7 +96,11 @@ function segments(width: number): Segment[] {
   return [...left, { left: 3 * cap, width: width - 6 * cap, scale: 1 }, ...right];
 }
 
+const SLEEP_AFTER_MS = 5 * 60_000;
+
 function react($: EngineInterface, session: Session, pose: MascotPose, duration: number) {
+  // The engine clock, the same one the render compares against.
+  void $.clock.now().then(now => { session.lastActive = now; });
   if (!session.active || !animates(session) || session.pose === pose) return;
   session.poseTimer?.cancel();
   session.pose = pose;
@@ -166,6 +178,7 @@ async function start($: EngineInterface, session: Session) {
     if (usage && !session.live) await record($, session, usage.rateLimits, false);
     const now = await $.clock.now();
     if (!session.active) return;
+    session.lastActive = now;
     await update($, display, current => ({ ...current, now }));
     schedule($, session);
     session.clockTimer = $.clock.every(30_000, async () => {
@@ -183,7 +196,7 @@ async function start($: EngineInterface, session: Session) {
 export const register: Register = (on, options) => {
   const edgeOffset = bounded(options.edgeOffset, -0.025, -0.05, 0.25);
   const session: Session = {
-    active: false, starting: false, closed: false, pending: false, settings: seed(options), cardStep: 0,
+    active: false, starting: false, closed: false, pending: false, settings: seed(options), cardStep: 0, lastActive: 0,
   };
 
   on('session.start', async ($, e, next) => {
@@ -246,9 +259,15 @@ export const register: Register = (on, options) => {
       await change($, session, patch);
       return {};
     }
+    if (session.active && e.surface === 'desktop' && e.data === 'glowbar:pin') {
+      session.pinned = !session.pinned;
+      if (!session.settingsOpen) slide($, session, session.pinned || Boolean(session.hovering));
+      return {};
+    }
     if (session.active && e.surface === 'desktop' && e.data === 'glowbar:settings') {
       session.settingsOpen = !session.settingsOpen;
       session.hovering = false;
+      session.pinned = false;
       slide($, session, session.settingsOpen);
       return {};
     }
@@ -262,7 +281,7 @@ export const register: Register = (on, options) => {
     session.hoverTimer = $.clock.after(entered ? 220 : 100, () => {
       session.hoverTimer = undefined;
       session.hovering = entered;
-      if (!session.settingsOpen) slide($, session, entered);
+      if (!session.settingsOpen && !session.pinned) slide($, session, entered);
     });
     return {};
   });
@@ -287,33 +306,42 @@ export const register: Register = (on, options) => {
     if (!session.active) return next(e);
     const short = windowUsage(data.claude, 300, data.now);
     const weekly = windowUsage(data.claude, 10080, data.now);
-    const { Box, Client, Text } = $.ui.resolve(e);
+    const { Box, Client } = $.ui.resolve(e);
     const { settings } = session;
     const t = strings[resolveLanguage(settings.language)];
+    const palette = palettes[settings.theme];
     const scale = settings.mascot !== 'none' ? sizes[settings.size] : 0;
     const motion = animates(session);
-    const pose: MascotPose = motion ? session.pose ?? (e.props.isWorking ? 'working' : 'idle') : 'idle';
+    const dozing = !e.props.isWorking && data.now - session.lastActive > SLEEP_AFTER_MS;
+    const pose: MascotPose = session.pose ?? (e.props.isWorking ? 'working' : dozing ? 'sleep' : 'idle');
     const level: GlowLevel = short === null ? 'unknown' : short >= 85 ? 'critical' : short >= 60 ? 'low' : 'ok';
     const barHeight = thickness[settings.bar];
     const bars = [
-      { duration: 300, label: '5h', used: short, bottom: 0, track: '#50392e', colors: ['#dd895a', '#ed9a6a', '#ffab75'] },
-      { duration: 10080, label: '1w', used: weekly, bottom: barHeight + 0.065, track: '#473a2f', colors: ['#bb8b63', '#dba374', '#efb581'] },
+      { duration: 300, label: '5h', used: short, bottom: 0, colors: palette.fill },
+      { duration: 10080, label: '1w', used: weekly, bottom: barHeight + 0.065, colors: palette.week },
     ];
-    const hoverBottom = Math.max(0, edgeOffset);
-    const tooltipBottom = Math.max(0.48, 0.38 + edgeOffset + 1.08 * scale);
+    // The hover zone covers both bars and a little above them, so it is easy to hit.
+    const zoneHeight = Math.max(0.8, 2 * barHeight + 0.5);
+    const hoverBottom = Math.max(0, edgeOffset) - 0.1;
+    const mascotWidth = 2.48 * scale;
+    const mascotHeight = 1.08 * scale;
+    const cardBottom = Math.max(0.6, 0.38 + edgeOffset + mascotHeight);
     // While a card slides in it rises the last third of a row into place.
     const rise = (3 - session.cardStep) * 0.12;
-    const cardBorder = ['#2b2420', '#3a2d26', '#46352c', '#533d31'][session.cardStep];
-    // Two one-line rows. The desktop draws the border outside these cells, so the
-    // height is just the rows plus padding. CJK text is two columns per glyph:
-    // label 3 + meter 10 + usage 9 + gap 2 + reset up to 21 + padding 2 = 47.
-    // Narrower composers keep the card with a shorter meter and truncate the reset.
-    const tooltipHeight = 2.5;
-    const tooltipWidth = Math.min(50, width);
-    const meter = tooltipWidth >= 44 ? 10 : 6;
-    const canShowDetails = tooltipWidth >= 30 && floatRows >= tooltipBottom + tooltipHeight;
+    const cardBorder = palette.border[session.cardStep];
+    const cardShown = session.cardStep > 0;
+    // Title plus one row per window. CJK text is two columns per glyph:
+    // label 3 + meter 10 + usage 9 + gap 2 + reset up to 21 = 45, plus padding.
+    const usageWidth = Math.min(50, width);
+    const usageHeight = 3.3;
+    const canShowUsage = usageWidth >= 30 && floatRows >= cardBottom + usageHeight;
+    const usageRows: UsageRow[] = bars.map(({ duration, label, used, colors }) => {
+      const quota = data.claude.windows.find(window => window.duration === duration);
+      const details = describeQuota(quota, data.now, t);
+      return { label, percent: used, color: colors[tone(used ?? 0)], usage: details.usage, reset: details.reset };
+    });
     const settingsPitch = 1.25;
-    const settingsWidth = Math.min(44, width);
+    const settingsWidth = Math.min(46, width);
     const rows: SettingsRow[] = [
       { id: 'mascot', title: t.mascot, choices: (['crab', 'firefly', 'bot', 'none'] as const).map(kind => (
         { label: t[kind], value: kind, active: settings.mascot === kind })) },
@@ -323,6 +351,8 @@ export const register: Register = (on, options) => {
         { label: t.on, value: 'on', active: settings.motion },
         { label: t.off, value: 'off', active: !settings.motion },
       ] },
+      { id: 'theme', title: t.theme, choices: ([['auto', t.themeAuto], ['orange', t.orange], ['blue', t.blue], ['mono', t.mono]] as const)
+        .map(([value, label]) => ({ label, value, active: settings.theme === value })) },
       { id: 'bar', title: t.bar, choices: ([['thin', t.thin], ['medium', t.medium], ['thick', t.thick]] as const).map(
         ([value, label]) => ({ label, value, active: settings.bar === value })) },
       { id: 'inset', title: t.inset, choices: ([['small', t.less], ['medium', t.medium], ['large', t.more]] as const).map(
@@ -334,16 +364,16 @@ export const register: Register = (on, options) => {
       ] },
     ];
     const settingsHeight = (rows.length + 1) * settingsPitch + 0.4;
-    const cardShown = session.cardStep > 0;
+    const mascotProps = { pose, scale, motion, level };
 
     return (
       <Box width={0} height={0}>
-        {bars.map(({ label, used, bottom, track, colors }) => {
+        {bars.map(({ label, used, bottom, colors }) => {
           const percent = used ?? 0;
           const filled = width * percent / 100;
-          const color = colors[percent >= 85 ? 2 : percent >= 60 ? 1 : 0];
+          const color = colors[tone(percent)];
           const height = percent >= 85 ? barHeight + 0.03 : barHeight;
-          const empty = used === null ? '#6a625c' : track;
+          const empty = used === null ? palette.empty : palette.track;
           return (
             <Box key={`bar-${label}`} position="absolute" anchor="above" bottom={bottom + edgeOffset}
               right={right} width={width} height={height} padding={0}>
@@ -352,74 +382,48 @@ export const register: Register = (on, options) => {
                 const top = (height - thick) / 2;
                 const lit = Math.max(0, Math.min(span, filled - left));
                 return [
-                  ...(lit > 0 ? [<Box key={`${label}-fill-${index}`} position="absolute" top={top} left={left} width={lit}
-                    height={thick} padding={0} backgroundColor={color} />] : []),
-                  ...(lit < span ? [<Box key={`${label}-track-${index}`} position="absolute" top={top} left={left + lit}
-                    width={span - lit} height={thick} padding={0} backgroundColor={empty} />] : []),
+                  ...(lit > 0 ? [<Box key={`${label}-fill-${index}`} position="absolute" top={top} left={left}
+                    width={lit} height={thick} padding={0} backgroundColor={color} />] : []),
+                  ...(lit < span ? [<Box key={`${label}-track-${index}`} position="absolute" top={top}
+                    left={left + lit} width={span - lit} height={thick} padding={0} backgroundColor={empty} />] : []),
                 ];
               })}
             </Box>
           );
         })}
-        {canShowDetails && (
+        {canShowUsage && (
           <Box key="usage-hover-zone" position="absolute" anchor="above" bottom={hoverBottom}
-            right={right} width={width} height={0.44} padding={0}>
-            <Client key="usage-hover" module="./usage-hover.ts" width={width} height={0.44}
-              props={{ width, height: 0.44 }} />
+            right={right + mascotWidth + 0.3} width={width - mascotWidth - 0.3} height={zoneHeight} padding={0}>
+            <Client key="usage-hover" module="./usage-hover.ts" width={width - mascotWidth - 0.3}
+              height={zoneHeight} props={{ width: width - mascotWidth - 0.3, height: zoneHeight }} />
           </Box>
         )}
         {scale > 0 && (
           <Box key="mascot-zone" position="absolute" anchor="above" bottom={0.30 + edgeOffset}
-            right={right} width={2.48 * scale} height={1.08 * scale} padding={0}>
-            {settings.mascot === 'crab' && <Client key="mascot" module="./crab.ts" width={2.48 * scale}
-              height={1.08 * scale} props={{ pose, scale, motion }} />}
-            {settings.mascot === 'firefly' && <Client key="mascot" module="./firefly.ts" width={2.48 * scale}
-              height={1.08 * scale} props={{ pose, scale, motion, level }} />}
-            {settings.mascot === 'bot' && <Client key="mascot" module="./bot.ts" width={2.48 * scale}
-              height={1.08 * scale} props={{ pose, scale, motion, level }} />}
+            right={right} width={mascotWidth} height={mascotHeight} padding={0}>
+            {settings.mascot === 'crab' && <Client key="mascot" module="./crab.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
+            {settings.mascot === 'firefly' && <Client key="mascot" module="./firefly.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
+            {settings.mascot === 'bot' && <Client key="mascot" module="./bot.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
           </Box>
         )}
-        {cardShown && !session.settingsOpen && canShowDetails && (
-          <Box key="usage-details" position="absolute" anchor="above" bottom={tooltipBottom - rise}
-            right={right} width={tooltipWidth} height={tooltipHeight} backgroundColor="#25211f"
-            borderStyle="round" borderColor={cardBorder} paddingX={1} paddingY={0.15}
-            flexDirection="column">
-            {bars.map(({ duration, label, used, track, colors }) => {
-              const quota = data.claude.windows.find(window => window.duration === duration);
-              const details = describeQuota(quota, data.now, t);
-              const percent = used ?? 0;
-              const color = colors[percent >= 85 ? 2 : percent >= 60 ? 1 : 0];
-              return (
-                <Box key={label} flexDirection="row" height={1}>
-                  <Box width={3} flexShrink={0}>
-                    <Text color="#f9eee6" bold>{label}</Text>
-                  </Box>
-                  <Box key="meter" width={meter} height={1} flexShrink={0}>
-                    <Box position="absolute" top={0.36} left={0} width={meter} height={0.28} padding={0}
-                      backgroundColor={used === null ? '#4a433e' : track} />
-                    {percent > 0 && (
-                      <Box position="absolute" top={0.36} left={0} width={meter * percent / 100} height={0.28}
-                        padding={0} backgroundColor={color} />
-                    )}
-                  </Box>
-                  <Box width={9} flexShrink={0} justifyContent="flex-end">
-                    <Text color={used === null ? '#8a7f77' : colors[2]}>{details.usage}</Text>
-                  </Box>
-                  <Box marginLeft={2} flexGrow={1}>
-                    <Text color="#c8b6aa" wrap="truncate">{details.reset}</Text>
-                  </Box>
-                </Box>
-              );
-            })}
+        {cardShown && !session.settingsOpen && canShowUsage && (
+          <Box key="usage-details" position="absolute" anchor="above" bottom={cardBottom - rise}
+            right={right} width={usageWidth} height={usageHeight} backgroundColor={palette.card}
+            borderStyle="round" borderColor={cardBorder} paddingX={1} paddingY={0.15}>
+            <Client key="usage-card" module="./usage-card.ts" width={usageWidth - 2} height={3}
+              props={{ rows: usageRows, palette, width: usageWidth - 2, pinned: Boolean(session.pinned), title: t.usageTitle }} />
           </Box>
         )}
         {session.settingsOpen && cardShown && (
-          <Box key="settings" position="absolute" anchor="above" bottom={tooltipBottom - rise}
-            right={right} width={settingsWidth} height={settingsHeight} backgroundColor="#25211f"
+          <Box key="settings" position="absolute" anchor="above" bottom={cardBottom - rise}
+            right={right} width={settingsWidth} height={settingsHeight} backgroundColor={palette.card}
             borderStyle="round" borderColor={cardBorder} paddingX={1} paddingY={0.2}>
             <Client key="settings-card" module="./settings-card.ts" width={settingsWidth - 2}
               height={settingsHeight - 0.4}
-              props={{ title: `Glowbar · ${t.settings}`, rows, pitch: settingsPitch, width: settingsWidth - 2 }} />
+              props={{ title: `Glowbar · ${t.settings}`, rows, pitch: settingsPitch, width: settingsWidth - 2, palette }} />
           </Box>
         )}
       </Box>

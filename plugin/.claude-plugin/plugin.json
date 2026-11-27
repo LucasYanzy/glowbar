@@ -3,7 +3,7 @@
   "author": {
     "name": "Glowbar"
   },
-  "version": "2.9.0",
+  "version": "2.10.0",
   "description": "Claude 5h and weekly usage bars above the Claude Code composer · 输入框上方的 5 小时与每周用量条",
   "mcpServers": "./.claude-mcp.json",
   "types": "./types/index.d.ts",

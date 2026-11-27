@@ -3,6 +3,7 @@
 
 export type Language = 'auto' | 'zh' | 'en';
 import type { MascotKind } from './mascot-types';
+import type { ThemeChoice } from './palette';
 
 export type Settings = {
   mascot: MascotKind | 'none';
@@ -10,10 +11,12 @@ export type Settings = {
   motion: boolean;
   bar: 'thin' | 'medium' | 'thick';
   inset: 'small' | 'medium' | 'large';
+  theme: ThemeChoice;
   language: Language;
 };
 
-export const sizes = { small: 0.78, medium: 1, large: 1.22 } as const;
+// Mascot scale; 1 is a 16×12-pixel sprite about 20 px tall.
+export const sizes = { small: 1.1, medium: 1.5, large: 2 } as const;
 // Bar height in rows; the bar thickens a little more past 85%.
 export const thickness = { thin: 0.065, medium: 0.09, thick: 0.13 } as const;
 // Columns left free at each end of the bars, where the composer's corner curves.
@@ -36,7 +39,7 @@ export function seed(options: Record<string, unknown>): Settings {
   const language = options.language === 'English' ? 'en' : options.language === '中文' ? 'zh' : 'auto';
   return {
     mascot: size === 'off' ? 'none' : 'crab', size: size === 'off' ? 'medium' : size,
-    motion: options.motion !== false, bar: 'medium', inset: nearestInset(options.edgeInset), language,
+    motion: options.motion !== false, bar: 'medium', inset: nearestInset(options.edgeInset), theme: 'auto', language,
   };
 }
 
@@ -50,6 +53,7 @@ export function restore(stored: unknown, fallback: Settings): Settings {
     mascot,
     bar: value.bar && value.bar in thickness ? value.bar : fallback.bar,
     inset: value.inset && value.inset in insets ? value.inset : fallback.inset,
+    theme: value.theme && ['auto', 'orange', 'blue', 'mono'].includes(value.theme) ? value.theme : fallback.theme,
     size: value.size && value.size in sizes ? value.size : fallback.size,
     motion: typeof value.motion === 'boolean' ? value.motion : fallback.motion,
     language: value.language === 'zh' || value.language === 'en' || value.language === 'auto' ? value.language : fallback.language,
@@ -89,6 +93,9 @@ export const strings = {
     motion: '动作',
     on: '开', off: '关',
     language: '语言',
+    theme: '配色',
+    themeAuto: '自动', orange: '橙', blue: '蓝', mono: '单色',
+    usageTitle: 'Claude 用量',
     auto: '跟随系统',
     hint: '点击吉祥物打开设置',
   },
@@ -115,6 +122,9 @@ export const strings = {
     motion: 'Motion',
     on: 'On', off: 'Off',
     language: 'Language',
+    theme: 'Colors',
+    themeAuto: 'Auto', orange: 'Orange', blue: 'Blue', mono: 'Mono',
+    usageTitle: 'Claude usage',
     auto: 'System',
     hint: 'Click the mascot for settings',
   },

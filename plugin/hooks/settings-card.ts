@@ -1,11 +1,12 @@
 import type { ClientModule } from 'claude-code';
+import type { Palette } from './palette';
 
 // The settings card's contents. BesidePrompt cells draw no Buttons, so this
 // Client draws its own chips and turns a click into a message for register.tsx.
 
 export type SettingsChoice = { label: string; value: string; active: boolean };
 export type SettingsRow = { id: string; title: string; choices: SettingsChoice[] };
-type CardProps = { title: string; rows: SettingsRow[]; pitch: number; width: number };
+type CardProps = { title: string; rows: SettingsRow[]; pitch: number; width: number; palette: Palette };
 type Hit = { message: string; x: number; y: number; columns: number };
 
 // CJK glyphs take two cells.
@@ -41,23 +42,23 @@ const settingsCard: ClientModule<CardProps, string | null> = (props, surface) =>
 
   const chip = (hit: Hit, label: string, active: boolean) => Box({
     key: hit.message, position: 'absolute', left: hit.x, top: hit.y, width: hit.columns, height: 1,
-    backgroundColor: active ? '#dd895a' : hovered === hit.message ? '#4a3f38' : '#352d29',
+    backgroundColor: active ? props.palette.chipActive : hovered === hit.message ? props.palette.chipHover : props.palette.chip,
     justifyContent: 'center',
-    children: [Text({ color: active ? '#25211f' : '#eadbd0', bold: active, children: label })],
+    children: [Text({ color: active ? props.palette.chipActiveText : props.palette.text, bold: active, children: label })],
   });
 
   const children = [
     Box({ key: 'title', position: 'absolute', left: 0, top: 0, width: props.width - 4, height: 1,
-      children: [Text({ color: '#f9eee6', bold: true, wrap: 'truncate', children: props.title })] }),
+      children: [Text({ color: props.palette.text, bold: true, wrap: 'truncate', children: props.title })] }),
     Box({ key: 'close', position: 'absolute', left: props.width - 3, top: 0, width: 3, height: 1,
-      justifyContent: 'center', backgroundColor: hovered === 'glowbar:settings' ? '#4a3f38' : undefined,
-      children: [Text({ color: '#c8b6aa', children: '✕' })] }),
+      justifyContent: 'center', backgroundColor: hovered === 'glowbar:settings' ? props.palette.chipHover : undefined,
+      children: [Text({ color: props.palette.dim, children: '✕' })] }),
   ];
   let index = 1;
   props.rows.forEach((row, r) => {
     const top = (r + 1) * props.pitch;
     children.push(Box({ key: `label-${row.id}`, position: 'absolute', left: 0, top, width: labelColumns, height: 1,
-      children: [Text({ color: '#c8b6aa', children: row.title })] }));
+      children: [Text({ color: props.palette.dim, children: row.title })] }));
     for (const choice of row.choices) children.push(chip(hits[index++], choice.label, choice.active));
   });
   return Box({ width: props.width, height: (props.rows.length + 1) * props.pitch, children });

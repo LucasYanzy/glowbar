@@ -1,0 +1,60 @@
+import type { ClientModule } from 'claude-code';
+import type { Palette } from './palette';
+
+// The usage card: one row per window and a ⚙ that opens settings. A Client so
+// the card itself is clickable; BesidePrompt cells draw no Buttons.
+
+export type UsageRow = {
+  label: string;      // 5h, 1w
+  percent: number | null;
+  color: string;
+  usage: string;      // 41% used / 已用 41%
+  reset: string;
+};
+type CardProps = { rows: UsageRow[]; palette: Palette; width: number; pinned: boolean; title: string };
+
+const meterFor = (width: number) => (width >= 44 ? 10 : 6);
+
+const usageCard: ClientModule<CardProps, boolean> = ({ rows, palette, width, pinned, title }, surface) => {
+  const { Box, Text } = surface.elements;
+  const gearHovered = surface.state ?? false;
+  const gearX = width - 3;
+  surface.onPointer(event => {
+    const x = event.fine?.x ?? event.x + 0.5;
+    const y = event.fine?.y ?? event.y + 0.5;
+    const onGear = event.type !== 'leave' && x >= gearX && y < 1;
+    if (onGear !== gearHovered) surface.setState(onGear);
+    if (event.type === 'up') surface.post(onGear ? 'glowbar:settings' : 'glowbar:pin');
+    if (event.type === 'enter') surface.post('glowbar:enter');
+    if (event.type === 'leave') surface.post('glowbar:leave');
+  });
+  const meter = meterFor(width);
+  const children = [
+    Box({ key: 'title', position: 'absolute', left: 0, top: 0, width: gearX - 1, height: 1, children: [
+      Text({ color: palette.muted, wrap: 'truncate', children: pinned ? `${title} · 📌` : title }),
+    ] }),
+    Box({ key: 'gear', position: 'absolute', left: gearX, top: 0, width: 3, height: 1, justifyContent: 'center',
+      backgroundColor: gearHovered ? palette.chipHover : undefined,
+      children: [Text({ color: gearHovered ? palette.text : palette.dim, children: '⚙' })] }),
+  ];
+  rows.forEach((row, index) => {
+    const top = index + 1;
+    const filled = row.percent === null ? 0 : meter * row.percent / 100;
+    children.push(
+      Box({ key: `${row.label}-label`, position: 'absolute', left: 0, top, width: 3, height: 1,
+        children: [Text({ color: palette.text, bold: true, children: row.label })] }),
+      Box({ key: `${row.label}-track`, position: 'absolute', left: 3, top: top + 0.36, width: meter, height: 0.28,
+        backgroundColor: row.percent === null ? palette.empty : palette.track }),
+      ...(filled > 0 ? [Box({ key: `${row.label}-fill`, position: 'absolute', left: 3, top: top + 0.36,
+        width: filled, height: 0.28, backgroundColor: row.color })] : []),
+      Box({ key: `${row.label}-usage`, position: 'absolute', left: 3 + meter, top, width: 9, height: 1,
+        justifyContent: 'flex-end',
+        children: [Text({ color: row.percent === null ? palette.muted : row.color, children: row.usage })] }),
+      Box({ key: `${row.label}-reset`, position: 'absolute', left: 14 + meter, top, width: width - 14 - meter, height: 1,
+        children: [Text({ color: palette.dim, wrap: 'truncate', children: row.reset })] }),
+    );
+  });
+  return Box({ width, height: rows.length + 1, children });
+};
+
+export default usageCard;
