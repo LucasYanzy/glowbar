@@ -3,35 +3,51 @@
   "author": {
     "name": "XC Usage"
   },
-  "version": "2.7.1",
-  "description": "沿 Claude Code 输入框上沿显示 5 小时和每周用量。",
+  "version": "2.8.0",
+  "description": "Claude 5h and weekly usage bars above the Claude Code composer · 输入框上方的 5 小时与每周用量条",
   "mcpServers": "./.claude-mcp.json",
   "types": "./types/index.d.ts",
   "userConfig": {
     "mascot": {
       "type": "string",
-      "title": "小螃蟹大小",
-      "description": "设置输入框右上角的小螃蟹，也可以关闭。",
-      "options": ["关闭", "小", "中", "大"],
-      "default": "中"
+      "title": "Firefly size · 萤火虫大小",
+      "description": "Starting value; change it later by clicking the firefly or running /xc-usage. 初始值，之后点击萤火虫或运行 /xc-usage 修改。",
+      "options": [
+        "Off",
+        "Small",
+        "Medium",
+        "Large"
+      ],
+      "default": "Medium"
     },
     "motion": {
       "type": "boolean",
-      "title": "小螃蟹动作",
-      "description": "对输入、发送、完成和悬停作出反应。",
+      "title": "Firefly motion · 萤火虫动作",
+      "description": "Reacts to typing, sending, finishing and hover. 对输入、发送、完成和悬停作出反应。",
       "default": true
     },
     "edgeOffset": {
       "type": "number",
-      "title": "用量条垂直微调",
+      "title": "Bar vertical offset · 用量条垂直微调",
       "description": "单位为字符行。正值上移，负值贴近输入框。范围 −0.05～0.25。",
       "default": -0.025
     },
     "edgeInset": {
       "type": "number",
-      "title": "用量条两端留白",
+      "title": "Bar end inset · 用量条两端留白",
       "description": "单位为字符列。数值越小，两条线越靠近圆角。范围 0.75～3.5。",
       "default": 1.95
+    },
+    "language": {
+      "type": "string",
+      "title": "Language · 语言",
+      "description": "Auto follows the system. 自动跟随系统。",
+      "options": [
+        "Auto",
+        "中文",
+        "English"
+      ],
+      "default": "Auto"
     }
   }
 }

@@ -1,4 +1,5 @@
 import type { PluginState } from 'claude-code';
+import type { Strings } from './settings';
 
 export type Display = PluginState['xc-usage']['display'];
 export type Provider = Display['claude'];
@@ -31,21 +32,19 @@ export function windowUsage(provider: Provider, duration: number, now: number) {
   return quota && (!quota.reset || quota.reset * 1000 > now) ? quota.used : null;
 }
 
-const resetDate = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric' });
-const resetTime = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-
 // One short line per window: used percent and when it resets.
 // Under a day the countdown reads better; beyond that, the local reset moment does.
-export function describeQuota(quota: Quota | undefined, now: number) {
-  if (!quota) return { usage: '—', reset: '等待同步' };
-  if (quota.reset && quota.reset * 1000 <= now) return { usage: '—', reset: '等待新额度' };
-  const usage = `已用 ${Math.round(quota.used)}%`;
-  if (!quota.reset) return { usage, reset: '重置时间未知' };
+export function describeQuota(quota: Quota | undefined, now: number, t: Strings) {
+  if (!quota) return { usage: '—', reset: t.waitingSync };
+  if (quota.reset && quota.reset * 1000 <= now) return { usage: '—', reset: t.waitingWindow };
+  const usage = t.used(Math.round(quota.used));
+  if (!quota.reset) return { usage, reset: t.unknownReset };
   const at = quota.reset * 1000;
   const minutes = Math.max(1, Math.ceil((at - now) / 60_000));
-  if (minutes < 60) return { usage, reset: `${minutes} 分钟后重置` };
-  if (minutes < 1440) return { usage, reset: `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分后重置` };
+  if (minutes < 60) return { usage, reset: t.inMinutes(minutes) };
+  if (minutes < 1440) return { usage, reset: t.inHours(Math.floor(minutes / 60), minutes % 60) };
   const date = new Date(at);
-  return { usage, reset: `${resetDate.format(date)} ${weekdays[date.getDay()]} ${resetTime.format(date)} 重置` };
+  const day = new Intl.DateTimeFormat(t.locale, { month: 'numeric', day: 'numeric' }).format(date);
+  const time = new Intl.DateTimeFormat(t.locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
+  return { usage, reset: t.at(day, t.weekdays[date.getDay()], time) };
 }

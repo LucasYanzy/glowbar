@@ -15,7 +15,10 @@ const abovePrompt = {
 const isTrack = (box: { props: { anchor?: unknown; backgroundColor?: unknown } }) =>
   box.props.anchor === 'above' && typeof box.props.backgroundColor === 'string';
 
-test('the desktop adds two independently expiring fills at the composer edge', async ($, on) => {
+// The hover text is checked in Chinese; the language setting pins it whatever the test machine's locale.
+test('the desktop adds two independently expiring fills at the composer edge', {
+  options: { language: '中文' },
+}, async ($, on) => {
   const clock = mock.clock(on, { now });
   const requests: string[] = [];
   let cachedWindows: { duration: number; used: number; reset: number }[] = [];
@@ -52,8 +55,8 @@ test('the desktop adds two independently expiring fills at the composer edge', a
   const tracks = boxes.filter(isTrack);
   expect(tracks.map(box => [box.props.bottom, box.props.right, box.props.width, box.props.height]))
     .toEqual([[-0.025, 2.8, 82.1, 0.09], [0.13, 2.8, 82.1, 0.12]]);
-  expect((await ui.find({ key: 'clawd' }))?.props).toMatchObject({
-    width: 2.48, height: 1.08, props: { pose: 'idle', scale: 1, motion: true },
+  expect((await ui.find({ key: 'mascot' }))?.props).toMatchObject({
+    width: 2.48, height: 1.08, props: { pose: 'idle', scale: 1, motion: true, level: 'ok' },
   });
   const fills = boxes.filter(box => box.props.left === 0);
   expect(fills.map(box => [box.props.backgroundColor, Number(box.props.width).toFixed(2)]))
@@ -116,7 +119,7 @@ test('the desktop adds two independently expiring fills at the composer edge', a
 });
 
 test('the user can hide the mascot and adjust both tracks', {
-  options: { mascot: '关闭', edgeInset: 2, edgeOffset: 0.1 },
+  options: { mascot: 'Off', edgeInset: 2, edgeOffset: 0.1 },
 }, async ($, on) => {
   mock.clock(on, { now });
   on('session.start', (_host, e) => ({ cwd: e.cwd }));
@@ -124,11 +127,52 @@ test('the user can hide the mascot and adjust both tracks', {
   on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true });
   const ui = await $.ui.mount(prompt);
-  expect(await ui.find({ key: 'clawd' })).toBeUndefined();
+  expect(await ui.find({ key: 'mascot' })).toBeUndefined();
   expect(await ui.find({ key: 'usage-hover' })).toBeDefined();
   const tracks = (await ui.findAll({ type: 'Box' })).filter(isTrack);
   expect(tracks.map(box => [box.props.bottom, box.props.right, box.props.width]))
     .toEqual([[0.1, 2.85, 82], [0.255, 2.85, 82]]);
+  await ui.unmount();
+});
+
+test('clicking the firefly opens settings that persist and apply', {
+  options: { language: 'English' },
+}, async ($, on) => {
+  mock.clock(on, { now });
+  const stored = new Map<string, unknown>();
+  on('store.get', (_host, e) => ({ value: stored.get(e.key) }));
+  on('store.set', (_host, e) => { stored.set(e.key, e.value); return { value: undefined }; });
+  on('session.start', (_host, e) => ({ cwd: e.cwd }));
+  on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: false } }));
+  on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true });
+  const ui = await $.ui.mount(prompt);
+  expect(await ui.find({ key: 'settings' })).toBeUndefined();
+  await ui.pointer({ type: 'down', x: 1, y: 0, button: 'left', in: 'mascot' });
+  await ui.pointer({ type: 'up', x: 1, y: 0, button: 'left', in: 'mascot' });
+  expect(await ui.find({ key: 'settings' })).toBeDefined();
+  expect((await ui.find({ key: 'settings-card' }))?.props).toMatchObject({
+    props: { title: 'XC Usage · Settings' },
+  });
+  // Chips sit at column 10 onward, one row per setting below the title.
+  const click = async (x: number, y: number) => {
+    await ui.pointer({ type: 'down', x, y, button: 'left', in: 'settings-card' });
+    await ui.pointer({ type: 'up', x, y, button: 'left', in: 'settings-card' });
+  };
+  // Size row (y 2.6–3.6): S at 10–12, M at 14–16, L at 18–20.
+  await click(19, 3);
+  expect(stored.get('settings')).toMatchObject({ size: 'large', mascot: true });
+  expect((await ui.find({ key: 'mascot' }))?.props).toMatchObject({ props: { scale: 1.22 } });
+
+  // Mascot row (y 1.3): Show at 10–15, Hide at 17–22.
+  await click(18, 1);
+  expect(await ui.find({ key: 'mascot' })).toBeUndefined();
+  // Language row (y 5.2): System 10–17, 中文 19–24.
+  await click(20, 5);
+  expect((await ui.find({ key: 'settings-card' }))?.props).toMatchObject({ props: { title: 'XC Usage · 设置' } });
+  // ✕ at the title row's right end.
+  await click(41, 0);
+  expect(await ui.find({ key: 'settings' })).toBeUndefined();
   await ui.unmount();
 });
 

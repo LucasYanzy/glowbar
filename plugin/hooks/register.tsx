@@ -2,13 +2,15 @@ import { atom, read, update } from 'claude-code';
 import type { EngineInterface, Register, SessionRateLimit, Timer } from 'claude-code';
 import { claudeWindows, composerWindows, describeQuota, toStatusLine, waiting, windowUsage } from './quota';
 import type { Display, Provider, Quota } from './quota';
-import type { CrabPose } from './mini-clawd';
+import type { GlowLevel, MascotPose } from './mascot';
+import { resolveLanguage, restore, seed, sizes, strings } from './settings';
+import type { Settings } from './settings';
+import type { SettingsRow } from './settings-card';
 
 const display = atom({ plugin: 'xc-usage', key: 'display' } as const, {
   now: 0, claude: waiting,
 } satisfies Display);
 const shell = 'PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"; export PATH; exec node "$1"';
-const crabScales = { 关闭: 0, 小: 0.78, 中: 1, 大: 1.22 };
 
 function bounded(value: unknown, fallback: number, min: number, max: number) {
   return typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
@@ -26,19 +28,40 @@ type Session = {
   startTimer?: Timer;
   syncTimer?: Timer;
   clockTimer?: Timer;
-  crabTimer?: Timer;
-  crabPose?: CrabPose;
+  poseTimer?: Timer;
+  pose?: MascotPose;
+  settings: Settings;
+  settingsOpen?: boolean;
   hoverTimer?: Timer;
   hovering?: boolean;
 };
 
-function react($: EngineInterface, session: Session, pose: CrabPose, duration: number) {
-  if (!session.active || session.crabPose === pose) return;
-  session.crabTimer?.cancel();
-  session.crabPose = pose;
-  session.crabTimer = $.clock.after(duration, () => {
-    session.crabPose = undefined;
-    session.crabTimer = undefined;
+// What a chip on the settings card sets.
+const patches: Record<string, Partial<Settings>> = {
+  'mascot:show': { mascot: true }, 'mascot:hide': { mascot: false },
+  'size:small': { size: 'small', mascot: true }, 'size:medium': { size: 'medium', mascot: true },
+  'size:large': { size: 'large', mascot: true },
+  'motion:on': { motion: true }, 'motion:off': { motion: false },
+  'language:auto': { language: 'auto' }, 'language:zh': { language: 'zh' }, 'language:en': { language: 'en' },
+};
+
+async function change($: EngineInterface, session: Session, patch: Partial<Settings>) {
+  session.settings = { ...session.settings, ...patch };
+  await $.store.set('settings', session.settings);
+  $.ui.invalidate('ui.render');
+}
+
+function animates(session: Session) {
+  return session.settings.mascot && session.settings.motion;
+}
+
+function react($: EngineInterface, session: Session, pose: MascotPose, duration: number) {
+  if (!session.active || !animates(session) || session.pose === pose) return;
+  session.poseTimer?.cancel();
+  session.pose = pose;
+  session.poseTimer = $.clock.after(duration, () => {
+    session.pose = undefined;
+    session.poseTimer = undefined;
     $.ui.invalidate('ui.render');
   });
   $.ui.invalidate('ui.render');
@@ -102,6 +125,7 @@ async function start($: EngineInterface, session: Session) {
     session.hosted = info.isHosted;
     if (info.isHosted || session.closed) return;
     session.active = true;
+    session.settings = restore(await $.store.get('settings').catch(() => undefined), session.settings);
     // A resumed session may already know its quotas. Only a new measurement
     // refreshes the local Claude cache.
     const usage = await $.session.usage().catch(() => undefined);
@@ -124,14 +148,15 @@ async function start($: EngineInterface, session: Session) {
 }
 
 export const register: Register = (on, options) => {
-  const scale = crabScales[options.mascot as keyof typeof crabScales] ?? 1;
-  const motion = scale > 0 && options.motion !== false;
   const edgeOffset = bounded(options.edgeOffset, -0.025, -0.05, 0.25);
   const inset = bounded(options.edgeInset, 1.95, 0.75, 3.5);
-  const session: Session = { active: false, starting: false, closed: false, pending: false };
+  const session: Session = {
+    active: false, starting: false, closed: false, pending: false, settings: seed(options),
+  };
 
   on('session.start', async ($, e, next) => {
     const result = await next(e);
+    await $.command.register({ name: 'xc-usage', description: 'XC Usage settings · 设置' }).catch(() => undefined);
     if (e.surface === 'desktop') await start($, session);
     return result;
   });
@@ -148,17 +173,17 @@ export const register: Register = (on, options) => {
   });
 
   on('prompt.edit', ($, e, next) => {
-    if (motion && !session.crabPose) react($, session, 'typing', 300);
+    if (!session.pose) react($, session, 'typing', 300);
     return next(e);
   });
 
   on('turn.start', ($, e, next) => {
-    if (motion && !e.agentId) react($, session, 'send', 460);
+    if (!e.agentId) react($, session, 'send', 460);
     return next(e);
   });
 
   on('turn.complete', ($, e, next) => {
-    if (motion && !e.agentId && e.reason === 'answer') react($, session, 'done', 680);
+    if (!e.agentId && e.reason === 'answer') react($, session, 'done', 680);
     return next(e);
   });
 
@@ -168,12 +193,32 @@ export const register: Register = (on, options) => {
     session.startTimer?.cancel();
     session.syncTimer?.cancel();
     session.clockTimer?.cancel();
-    session.crabTimer?.cancel();
+    session.poseTimer?.cancel();
     session.hoverTimer?.cancel();
     return next(e);
   });
 
-  on('ui.message', ($, e, next) => {
+  on('command.run', { command: 'xc-usage' }, async ($, e, next) => {
+    session.settingsOpen = true;
+    session.hovering = false;
+    $.ui.invalidate('ui.render');
+    return { text: resolveLanguage(session.settings.language) === 'zh'
+      ? '已打开 XC Usage 设置（输入框右上角）。' : 'Opened XC Usage settings above the prompt.' };
+  });
+
+  on('ui.message', async ($, e, next) => {
+    const patch = typeof e.data === 'string' && e.data.startsWith('xc-usage:set:')
+      ? patches[e.data.slice('xc-usage:set:'.length)] : undefined;
+    if (session.active && e.surface === 'desktop' && patch) {
+      await change($, session, patch);
+      return {};
+    }
+    if (session.active && e.surface === 'desktop' && e.data === 'xc-usage:settings') {
+      session.settingsOpen = !session.settingsOpen;
+      session.hovering = false;
+      $.ui.invalidate('ui.render');
+      return {};
+    }
     const entered = e.data === 'xc-usage:enter';
     if (!session.active || e.surface !== 'desktop' || (!entered && e.data !== 'xc-usage:leave')) {
       return next(e);
@@ -209,7 +254,12 @@ export const register: Register = (on, options) => {
     const short = windowUsage(data.claude, 300, data.now);
     const weekly = windowUsage(data.claude, 10080, data.now);
     const { Box, Client, Text } = $.ui.resolve(e);
-    const pose = motion ? session.crabPose ?? (e.props.isWorking ? 'working' : 'idle') : 'idle';
+    const { settings } = session;
+    const t = strings[resolveLanguage(settings.language)];
+    const scale = settings.mascot ? sizes[settings.size] : 0;
+    const motion = animates(session);
+    const pose: MascotPose = motion ? session.pose ?? (e.props.isWorking ? 'working' : 'idle') : 'idle';
+    const level: GlowLevel = short === null ? 'unknown' : short >= 85 ? 'critical' : short >= 60 ? 'low' : 'ok';
     const bars = [
       { duration: 300, label: '5h', used: short, bottom: 0, track: '#50392e', colors: ['#dd895a', '#ed9a6a', '#ffab75'] },
       { duration: 10080, label: '1w', used: weekly, bottom: 0.155, track: '#473a2f', colors: ['#bb8b63', '#dba374', '#efb581'] },
@@ -223,6 +273,26 @@ export const register: Register = (on, options) => {
     const tooltipWidth = Math.min(50, width);
     const meter = 10;
     const canShowDetails = tooltipWidth >= 50 && floatRows >= tooltipBottom + tooltipHeight;
+    const settingsPitch = 1.3;
+    const settingsWidth = Math.min(44, width);
+    const settingsHeight = 5 * settingsPitch + 0.4;
+    const rows: SettingsRow[] = [
+      { id: 'mascot', title: t.mascot, choices: [
+        { label: t.show, value: 'show', active: settings.mascot },
+        { label: t.hide, value: 'hide', active: !settings.mascot },
+      ] },
+      { id: 'size', title: t.size, choices: (['small', 'medium', 'large'] as const).map(size => (
+        { label: t[size], value: size, active: settings.size === size })) },
+      { id: 'motion', title: t.motion, choices: [
+        { label: t.on, value: 'on', active: settings.motion },
+        { label: t.off, value: 'off', active: !settings.motion },
+      ] },
+      { id: 'language', title: t.language, choices: [
+        { label: t.auto, value: 'auto', active: settings.language === 'auto' },
+        { label: '中文', value: 'zh', active: settings.language === 'zh' },
+        { label: 'English', value: 'en', active: settings.language === 'en' },
+      ] },
+    ];
 
     return (
       <Box width={0} height={0}>
@@ -249,20 +319,20 @@ export const register: Register = (on, options) => {
           </Box>
         )}
         {scale > 0 && (
-          <Box key="mini-clawd" position="absolute" anchor="above" bottom={0.30 + edgeOffset}
+          <Box key="mascot-zone" position="absolute" anchor="above" bottom={0.30 + edgeOffset}
             right={right} width={2.48 * scale} height={1.08 * scale} padding={0}>
-            <Client key="clawd" module="./mini-clawd.ts" width={2.48 * scale} height={1.08 * scale}
-              props={{ pose, scale, motion }} />
+            <Client key="mascot" module="./mascot.ts" width={2.48 * scale} height={1.08 * scale}
+              props={{ pose, scale, motion, level }} />
           </Box>
         )}
-        {session.hovering && canShowDetails && (
+        {session.hovering && !session.settingsOpen && canShowDetails && (
           <Box key="usage-details" position="absolute" anchor="above" bottom={tooltipBottom}
             right={right} width={tooltipWidth} height={tooltipHeight} backgroundColor="#25211f"
             borderStyle="round" borderColor="#533d31" paddingX={1} paddingY={0.15}
             flexDirection="column">
             {bars.map(({ duration, label, used, track, colors }) => {
               const quota = data.claude.windows.find(window => window.duration === duration);
-              const details = describeQuota(quota, data.now);
+              const details = describeQuota(quota, data.now, t);
               const percent = used ?? 0;
               const color = colors[percent >= 85 ? 2 : percent >= 60 ? 1 : 0];
               return (
@@ -287,6 +357,15 @@ export const register: Register = (on, options) => {
                 </Box>
               );
             })}
+          </Box>
+        )}
+        {session.settingsOpen && (
+          <Box key="settings" position="absolute" anchor="above" bottom={tooltipBottom}
+            right={right} width={settingsWidth} height={settingsHeight} backgroundColor="#25211f"
+            borderStyle="round" borderColor="#533d31" paddingX={1} paddingY={0.2}>
+            <Client key="settings-card" module="./settings-card.ts" width={settingsWidth - 2}
+              height={settingsHeight - 0.4}
+              props={{ title: `XC Usage · ${t.settings}`, rows, pitch: settingsPitch, width: settingsWidth - 2 }} />
           </Box>
         )}
       </Box>
