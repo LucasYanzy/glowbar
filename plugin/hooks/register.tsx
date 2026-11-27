@@ -81,27 +81,47 @@ async function change($: EngineInterface, session: Session, patch: Partial<Setti
 // Settings open in the desktop app's own pane: never clipped by the space
 // beside the composer, and with native buttons.
 const SETTINGS_PANE = 'glowbar-settings';
-export const VERSION = '2.13.2';
+export const VERSION = '2.13.3';
 
 // A short log of what happened when settings were asked for, in a file anyone
 // can read when something doesn't open.
 function diag($: EngineInterface, session: Session, line: string) {
   session.diag = [...session.diag, `${new Date().toISOString()} ${line}`].slice(-60);
+  void $.store.set('diag', session.diag).catch(() => undefined);
   void $.fs.write('/tmp/glowbar-debug.log', session.diag.join('\n') + '\n').catch(() => undefined);
+}
+
+function showInlineSettings($: EngineInterface, session: Session) {
+  session.pinned = false;
+  session.hovering = false;
+  session.inlineSettings = true;
+  slide($, session, true);
 }
 
 // The desktop places a pane at once only for the person's own command or press,
 // or in a wide window. When it doesn't, show the settings beside the composer.
 async function openSettings($: EngineInterface, session: Session, source: string) {
-  session.pinned = false;
-  session.hovering = false;
+  diag($, session, `settings requested from ${source}`);
+  // A pointer on the mascot or the card's gear is right beside the composer:
+  // open the card there, no pane involved.
+  if (source === 'mascot' || source === 'gear') {
+    showInlineSettings($, session);
+    return false;
+  }
+  // From a command or a menu row the desktop may place a pane. An unplaced
+  // open can wait without answering, so give it a moment and fall back.
   const zh = resolveLanguage(session.settings.language) === 'zh';
-  const result = await $.ui.open({ id: SETTINGS_PANE, title: zh ? 'Glowbar 设置' : 'Glowbar settings' })
-    .catch((error: unknown) => ({ isPlaced: false, reason: String(error) }));
-  diag($, session, `settings from ${source}: placed=${result.isPlaced}${'reason' in result && result.reason ? ` reason=${result.reason}` : ''}`);
-  session.inlineSettings = !result.isPlaced;
-  slide($, session, session.inlineSettings);
-  return result.isPlaced;
+  const opening = $.ui.open({ id: SETTINGS_PANE, title: zh ? 'Glowbar 设置' : 'Glowbar settings' })
+    .then(result => result.isPlaced, (error: unknown) => { diag($, session, `pane error: ${String(error)}`); return false; });
+  const placed = await Promise.race([opening, new Promise<boolean>(resolve => { $.clock.after(800, () => resolve(false)); })]);
+  diag($, session, `pane placed=${placed}`);
+  if (placed) {
+    session.inlineSettings = false;
+    slide($, session, false);
+  } else {
+    showInlineSettings($, session);
+  }
+  return placed;
 }
 
 function animates(session: Session) {
@@ -286,6 +306,7 @@ async function start($: EngineInterface, session: Session) {
     const now = await $.clock.now();
     if (!session.active) return;
     session.lastActive = now;
+    diag($, session, `Glowbar ${VERSION} started`);
     await update($, display, current => ({ ...current, now }));
     schedule($, session);
     // Say once, the first time Glowbar runs, where its settings are.

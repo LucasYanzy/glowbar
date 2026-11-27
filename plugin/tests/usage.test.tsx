@@ -199,10 +199,16 @@ test('a double click on the mascot opens the settings pane, whose buttons apply 
     await ui.pointer({ type: 'up', x: 1, y: 0, button: 'left', in: 'mascot' });
   };
   await tap();
-  expect(opened).toHaveLength(0);
+  expect(await ui.find({ key: 'settings' })).toBeUndefined();
   await tap();
+  await clock.advance(200);
+  // Right beside the composer, no pane involved.
+  expect(opened).toHaveLength(0);
+  expect(await ui.find({ key: 'settings' })).toBeDefined();
+  // /glowbar opens the desktop's own pane: native buttons, no space limit.
+  await $.command.run({ command: 'glowbar', args: '' } as never);
   expect(opened).toEqual(['glowbar-settings']);
-  // The pane is the desktop's own: native buttons, no space limit beside the composer.
+  expect(await ui.find({ key: 'settings' })).toBeUndefined();
   const pane = await $.ui.mount({ plugin: 'glowbar', surface: 'desktop', component: 'Pane', requestId: 'glowbar-settings',
     props: { placement: 'dock' } } as never);
   const press = (key: string) => $.ui.press({ plugin: 'glowbar', key });
@@ -225,9 +231,8 @@ test('a double click on the mascot opens the settings pane, whose buttons apply 
   await press('language-zh');
   expect(await pane.find({ type: 'Text', text: /吉祥物/ })).toBeDefined();
   await clock.advance(100);
-  // The usage card's gear and /glowbar open the same pane.
-  await $.command.run({ command: 'glowbar', args: '' } as never);
-  expect(opened).toEqual(['glowbar-settings', 'glowbar-settings']);
+  // The log of requests is kept where it can be read.
+  expect((stored.get('diag') as string[]).some(line => line.includes('settings requested from mascot'))).toBe(true);
   await pane.unmount();
   await ui.unmount();
 });
@@ -245,7 +250,7 @@ test('when the desktop does not place the pane, settings appear beside the compo
   for (const floatRows of [8, 12, 20]) {
     const ui = await $.ui.mount({ ...prompt, props: { ...prompt.props, floatRows } });
     const reply = await $.command.run({ command: 'glowbar', args: '' } as never);
-    expect(reply.text).toContain('2.13.2');
+    expect(reply.text).toContain('2.13.3');
     expect(reply.text).toContain('settings card');
     await clock.advance(200);
     const card = (await ui.find({ key: 'settings' }))?.props as { bottom: number; height: number } | undefined;
@@ -263,6 +268,23 @@ test('when the desktop does not place the pane, settings appear beside the compo
     expect(await ui.find({ key: 'settings' })).toBeUndefined();
     await ui.unmount();
   }
+});
+
+test('a pane open that never answers falls back to the settings card', async ($, on) => {
+  const clock = mock.clock(on, { now });
+  on('ui.open', () => new Promise(() => {}) as never);
+  on('ui.toast', () => ({ value: undefined }));
+  on('session.start', (_host, e) => ({ cwd: e.cwd }));
+  on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: false } }));
+  on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true });
+  const ui = await $.ui.mount(prompt);
+  const running = $.command.run({ command: 'glowbar', args: '' } as never);
+  await clock.advance(900);
+  await running;
+  await clock.advance(200);
+  expect(await ui.find({ key: 'settings' })).toBeDefined();
+  await ui.unmount();
 });
 
 test('the mascot dozes off after five quiet minutes and wakes when you type', async ($, on) => {
