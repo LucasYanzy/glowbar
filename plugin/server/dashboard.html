@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XC Usage</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --surface: #f8f8fa; --inset: #fff; --ink: #1b2030; --muted: #555f72;
+    --edge: #dedfe7; --track: #e3e5eb;
+    --claude: #b84d31; --claude-inner: #d18556; --codex: #245fc8; --codex-inner: #5b91dc;
+    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface: #171c25; --inset: #202633; --ink: #f0f2f8; --muted: #aab4c6;
+      --edge: #363d4b; --track: #394152;
+      --claude: #fd906f; --claude-inner: #ffc39c; --codex: #72a9ff; --codex-inner: #a8ceff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); }
+  main {
+    position: relative; background: var(--surface); border: 1px solid var(--edge);
+    border-radius: 17px; padding: 16px 19px;
+  }
+  main::before {
+    content: ""; position: absolute; inset: -1px -1px auto; height: 17px; pointer-events: none;
+    border: 1px solid var(--usage-stroke); border-bottom: 0; border-radius: 17px 17px 0 0;
+    clip-path: inset(0 calc(100% - var(--short, 0%)) 0 0);
+    transition: clip-path 220ms ease-out, border-color 180ms ease-out;
+  }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { font-size: 19px; line-height: 1.25; letter-spacing: -.035em; margin: 0; }
+  h2, p { margin: 0; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+  #refresh { background: var(--inset); border: 1px solid var(--edge); border-radius: 8px; padding: 4px 10px; }
+  #refresh:disabled { cursor: default; opacity: .65; }
+  main {
+    --accent: var(--claude); --tint: var(--claude-inner);
+    --usage-stroke: color-mix(in srgb, var(--accent) 58%, var(--edge));
+  }
+  main[data-provider=codex] { --accent: var(--codex); --tint: var(--codex-inner); }
+  main[data-usage-level=elevated],
+  main[data-usage-level=high] { --usage-stroke: var(--accent); }
+  main[data-usage-level=high]::before { border-width: 2px 2px 0; }
+  @media (prefers-reduced-motion: reduce) {
+    main::before { transition: none; }
+  }
+  .dashboard { display: flex; align-items: center; gap: 15px; margin-top: 12px; }
+  #meter { border: 0; border-radius: 8px; padding: 8px; background: transparent; flex: none; }
+  #meter[aria-expanded=true] { background: var(--inset); }
+  .meter {
+    display: block; width: 32px; height: 32px; border-radius: 50%; position: relative;
+    background: conic-gradient(var(--accent) var(--short, 0%), var(--track) 0);
+  }
+  .meter::before, .meter::after, .second { position: absolute; border-radius: 50%; }
+  .meter::before { content: ""; inset: 3px; background: var(--surface); }
+  .second { inset: 5px; background: conic-gradient(var(--tint) var(--week, 0%), var(--track) 0); }
+  .meter::after { content: ""; inset: 7.5px; background: var(--surface); }
+  #meter[aria-expanded=true] .meter::before, #meter[aria-expanded=true] .meter::after { background: var(--inset); }
+  .times { display: grid; grid-template-columns: max-content 1fr; column-gap: 11px;
+    font-weight: 550; font-variant-numeric: tabular-nums; margin: 0; }
+  .times dt { color: var(--muted); }
+  .times dd { color: var(--ink); }
+  #details { position: relative; margin-top: 9px; padding: 9px 12px; border-radius: 10px;
+    border: 1px solid var(--edge); background: var(--inset); }
+  #details::before { content: ""; position: absolute; inset: -16px 0 auto; height: 16px; }
+  .details-header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .details-header h2 { color: var(--accent); font-size: 13px; }
+  .status { font-size: 11px; color: var(--muted); }
+  dl { display: grid; grid-template-columns: auto auto 1fr; column-gap: 12px; row-gap: 5px; margin: 8px 0 0; }
+  dt { color: var(--accent); }
+  dd { margin: 0; }
+  dd:last-of-type { min-width: 0; }
+  .exact { color: var(--muted); text-align: right; overflow-wrap: anywhere; }
+  #notice { color: var(--muted); font-size: 11px; }
+  #notice:empty { display: none; }
+  @media (max-width: 360px) {
+    main { padding-inline: 9px; }
+    dl { column-gap: 7px; }
+  }
+</style>
+<main data-provider="claude">
+  <header>
+    <h1 id="title">XC Usage</h1>
+    <button id="refresh" disabled>刷新</button>
+  </header>
+  <div class="dashboard">
+    <button id="meter" aria-expanded="false" aria-controls="details" aria-label="5h 与 1w 用量详情">
+      <span class="meter" aria-hidden="true"><span class="second"></span></span>
+    </button>
+    <dl class="times" aria-label="距离重置">
+      <dt>5h</dt><dd id="reset-300">—</dd>
+      <dt>1w</dt><dd id="reset-10080">—</dd>
+    </dl>
+  </div>
+  <section id="details" hidden aria-label="用量详情">
+    <div class="details-header"><h2>用量详情</h2><p id="status" class="status"></p></div>
+    <dl id="detail-rows"></dl>
+  </section>
+  <p id="notice" role="status">等待额度数据…</p>
+</main>
+<script>
+  const tool = 'xc_usage_get';
+  const main = document.querySelector('main');
+  const details = document.getElementById('details');
+  const rows = document.getElementById('detail-rows');
+  const notice = document.getElementById('notice');
+  const refresh = document.getElementById('refresh');
+  const provider = main.dataset.provider;
+  const name = provider === 'codex' ? 'Codex' : 'Claude';
+  const meter = document.getElementById('meter');
+  document.getElementById('title').textContent = name + ' 用量';
+  const standardWindows = [300, 10080];
+  const shortDate = new Intl.DateTimeFormat('zh-CN', {
+    month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  });
+  let data = { state: 'waiting', windows: [] };
+  let active = false;
+  let pinned = false;
+  let closeTimer;
+  let ready = false;
+  let sequence = 0;
+  let lastHeight = 0;
+  const pending = new Map();
+
+  function windowLabel(duration) {
+    if (duration === 10080) return '1w';
+    if (duration % 1440 === 0) return duration / 1440 + 'd';
+    if (duration % 60 === 0) return duration / 60 + 'h';
+    return duration + 'm';
+  }
+
+  function isExpired(reset) { return Number.isFinite(reset) && reset <= Date.now() / 1000; }
+
+  function countdown(reset) {
+    if (!Number.isFinite(reset)) return '—';
+    if (isExpired(reset)) return '待更新';
+    const minutes = Math.ceil((reset - Date.now() / 1000) / 60);
+    if (minutes >= 1440) return Math.floor(minutes / 1440) + 'd' + Math.floor(minutes % 1440 / 60) + 'h';
+    if (minutes >= 60) return Math.floor(minutes / 60) + 'h' + String(minutes % 60).padStart(2, '0') + 'm';
+    return minutes + 'm';
+  }
+
+  function render() {
+    meter.setAttribute('aria-expanded', String(active));
+    for (const duration of standardWindows) {
+      const quota = data.windows.find(window => window.duration === duration);
+      const value = !quota || isExpired(quota.reset) ? 0 : quota.used;
+      meter.style.setProperty(duration === 300 ? '--short' : '--week', value + '%');
+      if (duration === 300) {
+        main.style.setProperty('--short', value + '%');
+        main.dataset.usageLevel = value >= 85 ? 'high' : value >= 60 ? 'elevated' : 'normal';
+      }
+      document.getElementById('reset-' + duration).textContent = countdown(quota?.reset);
+    }
+    details.hidden = !active;
+    if (!active) return;
+    const states = {
+      waiting: provider === 'claude' ? '等待 Claude Code 同步' : '等待 Codex 额度',
+      'sign-in': '请用 ChatGPT 账号登录 Codex', 'no-quota': '账号未返回额度窗口',
+      startup: '无法启动 Codex', timeout: '读取 Codex 超时', unavailable: '暂时无法读取 Codex',
+      missing: '未找到 Codex 运行组件', example: '示例数据',
+    };
+    const stamp = data.observedAt && shortDate.format(data.observedAt * 1000);
+    document.getElementById('status').textContent = states[data.state] ||
+      ((data.state === 'stale' ? '上次同步 ' : '已同步 ') + (stamp || '—'));
+    rows.replaceChildren();
+    const durations = [...new Set([...standardWindows, ...data.windows.map(window => window.duration)])];
+    for (const duration of durations) {
+      const quota = data.windows.find(window => window.duration === duration);
+      const percent = quota ? isExpired(quota.reset) ? '待更新' : '已用 ' + quota.used + '%' : '—';
+      const when = quota?.reset ? '重置于 ' + shortDate.format(quota.reset * 1000) : '重置时间未知';
+      for (const [tag, text, cls] of [['dt', windowLabel(duration)], ['dd', percent], ['dd', when, 'exact']]) {
+        const entry = document.createElement(tag);
+        entry.textContent = text;
+        if (cls) entry.className = cls;
+        rows.append(entry);
+      }
+    }
+  }
+
+  function show(visible) {
+    clearTimeout(closeTimer);
+    active = visible;
+    render();
+  }
+
+  function leave() {
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => show(pinned), 170);
+  }
+
+  meter.addEventListener('pointerenter', event => { if (event.pointerType !== 'touch') show(true); });
+  meter.addEventListener('pointerleave', leave);
+  meter.addEventListener('focus', () => show(true));
+  meter.addEventListener('blur', leave);
+  meter.addEventListener('click', () => {
+    pinned = !pinned;
+    show(pinned);
+  });
+  details.addEventListener('pointerenter', () => clearTimeout(closeTimer));
+  details.addEventListener('pointerleave', leave);
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') { pinned = false; show(false); } });
+
+  function update(result) {
+    const payload = result?.structuredContent || result;
+    if (!Array.isArray(payload?.[provider]?.windows)) return;
+    data = payload[provider];
+    notice.textContent = '';
+    render();
+  }
+
+  function send(message) {
+    window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
+  }
+
+  function notify(method, params) { send({ method, params }); }
+
+  function rpc(method, params) {
+    return new Promise((resolve, reject) => {
+      const id = ++sequence;
+      const timeout = setTimeout(() => { pending.delete(id); reject(new Error('没有收到客户端响应')); }, 15000);
+      pending.set(id, { resolve, reject, timeout });
+      send({ id, method, params });
+    });
+  }
+
+  function announceSize() {
+    if (!ready) return;
+    const height = Math.ceil(main.getBoundingClientRect().height);
+    if (lastHeight !== height) {
+      lastHeight = height;
+      notify('ui/notifications/size-changed', { height });
+    }
+  }
+
+  window.addEventListener('message', event => {
+    if (event.source !== window.parent || event.data?.jsonrpc !== '2.0') return;
+    const message = event.data;
+    if (message.method === 'ui/notifications/tool-result') update(message.params);
+    if (pending.has(message.id)) {
+      const call = pending.get(message.id);
+      pending.delete(message.id);
+      clearTimeout(call.timeout);
+      if (message.error) call.reject(new Error(message.error.message));
+      else call.resolve(message.result);
+    }
+  });
+  window.addEventListener('openai:set_globals', event => update(event.detail?.globals?.toolOutput));
+  update(window.openai?.toolOutput);
+
+  if (window.parent !== window) {
+    rpc('ui/initialize', { protocolVersion: '2026-01-26', appInfo: { name: 'XC Usage', version: '2.2.1' },
+      appCapabilities: {} }).then(() => {
+        ready = true;
+        notify('ui/notifications/initialized');
+        refresh.disabled = false;
+        announceSize();
+      }).catch(() => { refresh.disabled = !window.openai?.callTool; });
+  }
+  if (window.openai?.callTool) refresh.disabled = false;
+  new ResizeObserver(announceSize).observe(main);
+  refresh.addEventListener('click', async () => {
+    refresh.disabled = true;
+    notice.textContent = '正在刷新…';
+    try {
+      const result = ready ? await rpc('tools/call', { name: tool, arguments: { refresh: true } })
+        : await window.openai.callTool(tool, { refresh: true });
+      update(result);
+    } catch { notice.textContent = '刷新失败，请重试。'; }
+    finally { refresh.disabled = false; }
+  });
+  setInterval(render, 15000);
+</script>
+</html>

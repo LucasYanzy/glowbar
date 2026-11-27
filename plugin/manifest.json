@@ -1,0 +1,15 @@
+{
+  "manifest_version": "0.3",
+  "name": "xc-usage",
+  "display_name": "XC Usage",
+  "version": "2.2.1",
+  "description": "Claude 订阅额度与重置倒计时。",
+  "author": {"name": "XC Usage"},
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.cjs",
+    "mcp_config": {"command": "node", "args": ["${__dirname}/server/index.cjs"]}
+  },
+  "tools": [{"name": "xc_usage_get", "description": "Show Claude subscription usage and reset times."}],
+  "compatibility": {"platforms": ["darwin"], "runtimes": {"node": ">=18"}}
+}

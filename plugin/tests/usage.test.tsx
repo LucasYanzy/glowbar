@@ -1,0 +1,141 @@
+import { expect, mock, test } from 'claude-code/testing';
+
+const now = new Date('2026-11-25T15:00:00Z').getTime();
+const later = '2026-11-25T17:25:00Z';
+const week = '2026-11-28T01:00:00Z';
+const prompt = {
+  plugin: 'xc-usage', surface: 'desktop', component: 'BesidePrompt',
+  props: { isWorking: false, maxColumns: 12, floatColumns: 110, floatRows: 12, view: {} },
+} as const;
+const abovePrompt = {
+  ...prompt, component: 'AbovePrompt',
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10,
+    bodyColumns: 88, scroll: { offset: 0, bodyRows: 10 }, view: {} },
+} as const;
+const isTrack = (box: { props: { anchor?: unknown; backgroundColor?: unknown } }) =>
+  box.props.anchor === 'above' && typeof box.props.backgroundColor === 'string';
+
+test('the desktop adds two independently expiring fills at the composer edge', async ($, on) => {
+  const clock = mock.clock(on, { now });
+  const requests: string[] = [];
+  let cachedWindows: { duration: number; used: number; reset: number }[] = [];
+  on('session.start', (_host, e) => ({ cwd: e.cwd }));
+  on('session.measure', (_host, e) => ({ changed: e.changed }));
+  on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: false } }));
+  on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
+  on('process.run', (_host, e) => {
+    expect(e.argv[e.argv.length - 1]).toContain('/server/mod-snapshot.cjs');
+    requests.push(e.init?.stdin ?? '');
+    return { value: {
+      exitCode: 0, stderr: '', isStdoutTruncated: false, isStderrTruncated: false,
+      stdout: JSON.stringify({ saved: true, claude: { state: 'ok', windows: cachedWindows } }),
+    } };
+  });
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false });
+  // A hot reload has no new Desktop attach event.
+  const ui = await $.ui.mount(prompt);
+  await clock.advance(2);
+  const waiting = await ui.findAll({ type: 'Box' });
+  expect(waiting.filter(isTrack).map(box => box.props.backgroundColor))
+    .toEqual(['#6a625c', '#6a625c']);
+  expect(waiting.filter(box => box.props.left === 0)).toHaveLength(0);
+
+  await $.session.measure({ context: { window: 50 }, changed: ['rateLimits'], rateLimits: [
+    { kind: 'five_hour', percentUsed: 41, resetsAt: later },
+    { kind: 'seven_day', percentUsed: 91, resetsAt: week },
+    { kind: 'spend_limit', percentUsed: 19 },
+  ] });
+  await clock.advance(1);
+  const boxes = await ui.findAll({ type: 'Box' });
+  const cell = boxes.find(box => box.props.width === 0 && box.props.height === 0);
+  expect(Boolean(cell)).toBe(true);
+  const tracks = boxes.filter(isTrack);
+  expect(tracks.map(box => [box.props.bottom, box.props.right, box.props.width, box.props.height]))
+    .toEqual([[-0.025, 2.8, 82.1, 0.09], [0.13, 2.8, 82.1, 0.12]]);
+  expect((await ui.find({ key: 'clawd' }))?.props).toMatchObject({
+    width: 2.48, height: 1.08, props: { pose: 'idle', scale: 1, motion: true },
+  });
+  const fills = boxes.filter(box => box.props.left === 0);
+  expect(fills.map(box => [box.props.backgroundColor, Number(box.props.width).toFixed(2)]))
+    .toEqual([['#dd895a', '33.66'], ['#efb581', '74.71']]);
+  await ui.pointer({ type: 'enter', x: 1, y: 0, in: 'usage-hover' });
+  await clock.advance(120);
+  expect(await ui.find({ key: 'usage-details' })).toBeUndefined();
+  await clock.advance(120);
+  expect(await ui.find({ type: 'Text', text: /剩余 59% · 已用 41%/ })).toBeDefined();
+  expect(await ui.find({ type: 'Text', text: /剩余 9% · 已用 91%/ })).toBeDefined();
+  expect(await ui.find({ type: 'Text', text: /2 小时 25 分后重置/ })).toBeDefined();
+  await ui.pointer({ type: 'leave', x: 1, y: 0, in: 'usage-hover' });
+  await clock.advance(120);
+  expect(await ui.find({ key: 'usage-details' })).toBeUndefined();
+  const band = await $.ui.mount(abovePrompt);
+  expect(await band.findAll({ type: 'Box' })).toHaveLength(0);
+  expect(await band.findAll({ type: 'Svg' })).toHaveLength(0);
+  await band.unmount();
+  expect(JSON.parse(requests[1] ?? 'null')).toEqual({ rate_limits: {
+    five_hour: { used_percentage: 41, resets_at: Date.parse(later) / 1000 },
+    seven_day: { used_percentage: 91, resets_at: Date.parse(week) / 1000 },
+  } });
+
+  for (const [used, color] of [[65, '#ed9a6a'], [91, '#ffab75']] as const) {
+    await $.session.measure({ context: { window: 50 }, changed: ['rateLimits'], rateLimits: [
+      { kind: 'five_hour', percentUsed: used, resetsAt: later },
+      { kind: 'seven_day', percentUsed: 91, resetsAt: week },
+    ] });
+    await clock.advance(1);
+    const decoration = await ui.findAll({ type: 'Box' });
+    expect(decoration.some(box => box.props.left === 0 && box.props.backgroundColor === color)).toBe(true);
+  }
+
+  await clock.advance(Date.parse(later) - now);
+  const expired = await ui.findAll({ type: 'Box' });
+  expect(expired.filter(isTrack)
+    .map(box => box.props.backgroundColor)).toEqual(['#6a625c', '#473a2f']);
+  expect(expired.filter(box => box.props.left === 0).map(box => box.props.backgroundColor))
+    .toEqual(['#efb581']);
+  await ui.pointer({ type: 'enter', x: 1, y: 0, in: 'usage-hover' });
+  await clock.advance(240);
+  expect(await ui.find({ type: 'Text', text: /已到重置时间/ })).toBeDefined();
+  expect(await ui.find({ type: 'Text', text: /剩余 9% · 已用 91%/ })).toBeDefined();
+  await ui.pointer({ type: 'leave', x: 1, y: 0, in: 'usage-hover' });
+  await clock.advance(120);
+  const nextWindow = Date.parse(later) / 1000 + 18_000;
+  cachedWindows = [{ duration: 300, used: 0, reset: nextWindow }];
+  await clock.advance(150_000);
+  const afterReset = await ui.findAll({ type: 'Box' });
+  expect(afterReset.filter(isTrack)).toHaveLength(2);
+  expect(afterReset.filter(box => box.props.left === 0).map(box => box.props.backgroundColor))
+    .toEqual(['#efb581']);
+  await ui.unmount();
+});
+
+test('the user can hide the mascot and adjust both tracks', {
+  options: { mascot: '关闭', edgeInset: 2, edgeOffset: 0.1 },
+}, async ($, on) => {
+  mock.clock(on, { now });
+  on('session.start', (_host, e) => ({ cwd: e.cwd }));
+  on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: false } }));
+  on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true });
+  const ui = await $.ui.mount(prompt);
+  expect(await ui.find({ key: 'clawd' })).toBeUndefined();
+  expect(await ui.find({ key: 'usage-hover' })).toBeDefined();
+  const tracks = (await ui.findAll({ type: 'Box' })).filter(isTrack);
+  expect(tracks.map(box => [box.props.bottom, box.props.right, box.props.width]))
+    .toEqual([[0.1, 2.85, 82], [0.255, 2.85, 82]]);
+  await ui.unmount();
+});
+
+test('hosted sessions never draw the composer fill or even start the quota helper', async ($, on) => {
+  let calls = 0;
+  const clock = mock.clock(on, { now });
+  on('session.start', (_host, e) => ({ cwd: e.cwd }));
+  on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: true } }));
+  on('process.run', (_host, e, next) => { calls += 1; return next(e); });
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true });
+  await clock.advance(121_000);
+  const ui = await $.ui.mount(prompt);
+  expect(await ui.findAll({ type: 'Box' })).toHaveLength(0);
+  expect(calls).toBe(0);
+  await ui.unmount();
+});

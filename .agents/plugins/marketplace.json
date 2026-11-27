@@ -1,0 +1,10 @@
+{
+  "name": "xc-usage-local",
+  "interface": {"displayName": "XC Usage"},
+  "plugins": [{
+    "name": "xc-usage",
+    "source": {"source": "local", "path": "./plugin"},
+    "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+    "category": "Productivity"
+  }]
+}

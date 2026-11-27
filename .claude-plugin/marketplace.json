@@ -1,0 +1,10 @@
+{
+  "name": "xc-usage-local",
+  "description": "XC Usage 本地插件目录。",
+  "owner": {"name": "XC Usage"},
+  "plugins": [{
+    "name": "xc-usage",
+    "source": "./plugin",
+    "description": "沿 Claude Desktop 的 Code 输入框上沿显示 Claude 5h 和 1w 用量。"
+  }]
+}

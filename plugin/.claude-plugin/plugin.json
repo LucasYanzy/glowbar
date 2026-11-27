@@ -1,0 +1,37 @@
+{
+  "name": "xc-usage",
+  "author": {
+    "name": "XC Usage"
+  },
+  "version": "2.6.0",
+  "description": "沿 Claude Code 输入框上沿显示 5 小时和每周用量。",
+  "mcpServers": "./.claude-mcp.json",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "mascot": {
+      "type": "string",
+      "title": "小螃蟹大小",
+      "description": "设置输入框右上角的小螃蟹，也可以关闭。",
+      "options": ["关闭", "小", "中", "大"],
+      "default": "中"
+    },
+    "motion": {
+      "type": "boolean",
+      "title": "小螃蟹动作",
+      "description": "对输入、发送、完成和悬停作出反应。",
+      "default": true
+    },
+    "edgeOffset": {
+      "type": "number",
+      "title": "用量条垂直微调",
+      "description": "单位为字符行。正值上移，负值贴近输入框。范围 −0.05～0.25。",
+      "default": -0.025
+    },
+    "edgeInset": {
+      "type": "number",
+      "title": "用量条两端留白",
+      "description": "单位为字符列。数值越小，两条线越靠近圆角。范围 0.75～3.5。",
+      "default": 1.95
+    }
+  }
+}

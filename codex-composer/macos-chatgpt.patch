@@ -1,0 +1,31 @@
+--- a/src/macos-platform.mjs
++++ b/src/macos-platform.mjs
+@@ -5,7 +5,14 @@
+ 
+ const execFile = promisify(execFileCallback);
+ 
+-export async function discoverMacCodex({ candidates = ["/Applications/Codex.app", path.join(process.env.HOME || "", "Applications", "Codex.app")], execFileFn = execFile } = {}) {
++const macAppCandidates = [
++  "/Applications/ChatGPT.app",
++  path.join(process.env.HOME || "", "Applications", "ChatGPT.app"),
++  "/Applications/Codex.app",
++  path.join(process.env.HOME || "", "Applications", "Codex.app"),
++];
++
++export async function discoverMacCodex({ candidates = macAppCandidates, execFileFn = execFile } = {}) {
+   for (const appPath of candidates) {
+     try {
+       await access(appPath);
+@@ -14,10 +21,11 @@
+       const { stdout: version } = await execFileFn("/usr/libexec/PlistBuddy", ["-c", "Print :CFBundleShortVersionString", path.join(appPath, "Contents", "Info.plist")], { encoding: "utf8" });
+       const executable = path.join(appPath, "Contents", "MacOS", executableName.trim());
+       await access(executable);
++      if (bundleId.trim() !== "com.openai.codex") continue;
+       return Object.freeze({ appPath, executable, bundleId: bundleId.trim(), version: version.trim() });
+     } catch {}
+   }
+-  throw new Error("Codex.app was not found in Applications");
++  throw new Error("The Codex desktop app was not found in Applications");
+ }
+ 
+ export async function listMacCodexProcesses(appInfo, { execFileFn = execFile } = {}) {

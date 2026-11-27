@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "local.xc-usage.composer",
+  "name": "XC Usage · Composer",
+  "version": "1.3.0",
+  "main": "index.js",
+  "scope": "renderer",
+  "runAt": "document-end",
+  "settings": { "mode": "page", "pageId": "main", "title": "XC Usage" },
+  "permissions": ["dom", "local-storage", "settings"]
+}

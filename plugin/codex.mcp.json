@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "xc_usage": {
+      "command": "/bin/sh",
+      "args": [
+        "-c",
+        "PATH=\"$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin\"; export PATH; exec node \"$1\" codex",
+        "xc-usage",
+        "./server/index.cjs"
+      ],
+      "cwd": "."
+    }
+  }
+}
