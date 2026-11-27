@@ -96,7 +96,7 @@ const sheet = `
   .glowbar-settings label { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 34px; }
   .glowbar-settings select { font: inherit; color: inherit; border: 1px solid #8792a359; border-radius: 6px; padding: 3px 8px; }
   .glowbar-settings input { accent-color: #5198e8; }
-  @media (prefers-color-scheme: dark) {
+  :root[data-glowbar-theme="dark"] {
     .glowbar-tooltip { background: #21252d; color: #f0f3f8; border-color: #3b4352; box-shadow: 0 6px 22px #0006; }
     .glowbar-tooltip-row + .glowbar-tooltip-row { border-color: #3b4352; }
     .glowbar-tooltip-used, .glowbar-tooltip-reset { color: #a8b4ca; }
@@ -207,6 +207,26 @@ function start(api) {
   const css = document.createElement('style');
   css.textContent = sheet;
   document.head.append(css);
+
+  // Codex has its own light/dark setting that can differ from the system's, so
+  // read how bright the app actually paints its background and follow that.
+  const luminance = color => {
+    const [r, g, b] = (color.match(/[\d.]+/g) ?? []).map(Number);
+    return r === undefined ? null : (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  };
+  const syncTheme = () => {
+    const painted = [document.body, document.documentElement]
+      .map(node => getComputedStyle(node).backgroundColor)
+      .find(color => color && !/rgba\(0, 0, 0, 0\)|transparent/.test(color));
+    const light = painted ? luminance(painted) : null;
+    const dark = light === null ? matchMedia('(prefers-color-scheme: dark)').matches : light < 0.5;
+    document.documentElement.dataset.glowbarTheme = dark ? 'dark' : 'light';
+  };
+  syncTheme();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncTheme);
+  new MutationObserver(syncTheme).observe(document.documentElement, {
+    attributes: true, attributeFilter: ['class', 'style', 'data-theme'],
+  });
   const edge = element('div', 'glowbar-edge');
   const hit = element('div', 'glowbar-hit');
   const canvas = element('canvas', 'glowbar-contour');
