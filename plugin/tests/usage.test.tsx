@@ -176,7 +176,7 @@ test('the user can hide the mascot and adjust both tracks', {
   await ui.unmount();
 });
 
-test('one click on the mascot keeps the card open; ⚙ turns it into settings; ‹ and ✕ go back', {
+test('one click on the mascot opens settings at once; ‹ shows usage; ✕ or another click closes', {
   options: { language: 'English' },
 }, async ($, on) => {
   const clock = mock.clock(on, { now });
@@ -196,8 +196,8 @@ test('one click on the mascot keeps the card open; ⚙ turns it into settings; �
   const mascot = async () => (await ui.find({ key: 'mascot' }))?.props;
   expect(await mascot()).toMatchObject({ module: expect.stringContaining('crab') });
   // People who learned the old double click hear the new way once.
-  expect(toasts).toEqual([expect.stringContaining('click the mascot or the bars')]);
-  expect(stored.get('onboarded-2.14')).toBe(true);
+  expect(toasts).toEqual([expect.stringContaining('click the mascot for settings')]);
+  expect(stored.get('onboarded-2.15')).toBe(true);
   const click = async (where: string, x = 1, y = 0) => {
     await ui.pointer({ type: 'down', x, y, button: 'left', in: where });
     await ui.pointer({ type: 'up', x, y, button: 'left', in: where });
@@ -206,20 +206,22 @@ test('one click on the mascot keeps the card open; ⚙ turns it into settings; �
   const usageCard = async () => (await ui.find({ key: 'usage-card' }))?.props.props as
     { open: boolean; width: number; hint: string } | undefined;
 
-  // One click: the usage card stays open, says so with a ✕, and needs no hint.
+  // One click on the mascot: settings, right there; no pane, no second step.
   await click('mascot');
-  expect(await usageCard()).toMatchObject({ open: true });
+  expect(await ui.find({ key: 'settings' })).toBeDefined();
+  expect((stored.get('diag') as string[]).some(line => line.endsWith('click mascot → glowbar:mascot'))).toBe(true);
+  expect(opened).toHaveLength(0);
+  // Another click closes them.
+  await click('mascot');
   expect(await ui.find({ key: 'settings' })).toBeUndefined();
-  // A second click closes it.
-  await click('mascot');
-  expect(await ui.find({ key: 'usage-details' })).toBeUndefined();
-
-  // ⚙ on the card opens settings in the same place; no pane.
-  await click('mascot');
+  // The bars keep the usage card open, and its ⚙ also leads to settings.
+  await click('usage-hover');
+  expect(await usageCard()).toMatchObject({ open: true });
   const { width } = (await usageCard())!;
   await click('usage-card', width - 6, 0);
   expect(await ui.find({ key: 'settings' })).toBeDefined();
-  expect(opened).toHaveLength(0);
+  // Every click is logged with where it landed.
+  expect((stored.get('diag') as string[]).some(line => line.includes('click usage ') && line.endsWith('→ glowbar:settings:gear'))).toBe(true);
   // A chip applies and persists.
   const card = async () => (await ui.find({ key: 'settings-card' }))?.props.props as
     { rows: { id: string; choices: { label: string; value: string }[] }[]; width: number; pitch: number; page: number; pages: number };
@@ -245,12 +247,13 @@ test('one click on the mascot keeps the card open; ⚙ turns it into settings; �
   // /glowbar opens the very same card, not a pane.
   const reply = await $.command.run({ command: 'glowbar', args: '' } as never);
   await clock.advance(200);
-  expect(reply.text).toContain('2.14.0');
+  expect(reply.text).toContain('2.15.0');
   expect(reply.text).toContain('above the prompt');
   expect(opened).toHaveLength(0);
   expect(await ui.find({ key: 'settings' })).toBeDefined();
   // The log of requests is kept where it can be read.
-  expect((stored.get('diag') as string[]).some(line => line.includes('settings requested from gear'))).toBe(true);
+  expect((stored.get('diag') as string[]).some(line => line.includes('settings requested from mascot'))).toBe(true);
+  expect((stored.get('diag') as string[]).some(line => line.includes('click settings ') && line.endsWith('→ glowbar:set:size:large'))).toBe(true);
   await ui.unmount();
 });
 
@@ -258,7 +261,7 @@ test('the pane still works for a window too small for the card, with native butt
   options: { language: 'English' },
 }, async ($, on) => {
   const clock = mock.clock(on, { now });
-  const stored = new Map<string, unknown>([['onboarded-2.14', true]]);
+  const stored = new Map<string, unknown>([['onboarded-2.15', true]]);
   on('store.get', (_host, e) => ({ value: stored.get(e.key) }));
   on('store.set', (_host, e) => { stored.set(e.key, e.value); return { value: undefined }; });
   const opened: string[] = [];
@@ -298,7 +301,7 @@ test('settings that do not fit go on a second page of the same card, and labels 
   on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: false } }));
   on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true });
-  for (const [floatRows, floatColumns] of [[8, 110], [12, 110], [20, 110], [12, 70]] as const) {
+  for (const [floatRows, floatColumns] of [[8, 110], [12, 110], [20, 110], [12, 70], [12, 160], [9, 160]] as const) {
     const ui = await $.ui.mount({ ...prompt, props: { ...prompt.props, floatRows, floatColumns } });
     await $.command.run({ command: 'glowbar', args: '' } as never);
     await clock.advance(200);
@@ -323,6 +326,12 @@ test('settings that do not fit go on a second page of the same card, and labels 
     }
     // Nothing is out of reach: every setting is on some page.
     expect(seen.size).toBe(8);
+    // A wide window shows them side by side, all on one page.
+    if (floatColumns >= 160) {
+      const wide = (await ui.find({ key: 'settings-card' }))?.props.props as { columns: number; pages: number; width: number };
+      expect(wide.columns).toBe(2);
+      if (floatRows >= 9) expect(wide.pages).toBe(1);
+    }
     // ✕ closes the card.
     const props = (await ui.find({ key: 'settings-card' }))?.props.props as { width: number };
     await ui.pointer({ type: 'down', x: props.width - 2, y: 0, button: 'left', in: 'settings-card' });

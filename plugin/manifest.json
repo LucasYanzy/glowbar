@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "glowbar",
   "display_name": "Glowbar",
-  "version": "2.14.0",
+  "version": "2.15.0",
   "description": "Claude subscription usage and reset times · Claude 订阅额度与重置倒计时。",
   "author": {
     "name": "LucasYanzy",

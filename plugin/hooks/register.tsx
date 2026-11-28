@@ -8,6 +8,7 @@ import { palettes, tone } from './palette';
 import type { UsageRow } from './usage-card';
 import { GRID_H, GRID_W } from './sprite';
 import type { SettingsRow } from './settings-card';
+import { TWO_COLUMNS_FROM } from './settings-card';
 import { addSample, forecast, LOOKBACK } from './forecast';
 import type { Forecast, History } from './forecast';
 import type { PaceLine } from './usage-card';
@@ -84,7 +85,7 @@ async function change($: EngineInterface, session: Session, patch: Partial<Setti
 // Settings open in the desktop app's own pane: never clipped by the space
 // beside the composer, and with native buttons.
 const SETTINGS_PANE = 'glowbar-settings';
-export const VERSION = '2.14.0';
+export const VERSION = '2.15.0';
 
 // A short log of what happened when settings were asked for, in a file anyone
 // can read when something doesn't open.
@@ -319,13 +320,13 @@ async function start($: EngineInterface, session: Session) {
     diag($, session, `Glowbar ${VERSION} started`);
     await update($, display, current => ({ ...current, now }));
     schedule($, session);
-    // Say once how Glowbar works. The key changed in 2.14, when one click
-    // replaced the double click, so people who learned the old way hear it too.
-    if (!(await $.store.get('onboarded-2.14').catch(() => true))) {
+    // Say once how Glowbar works. The key changes when the clicks change
+    // (2.15: the mascot opens settings), so people who learned the old way hear it too.
+    if (!(await $.store.get('onboarded-2.15').catch(() => true))) {
       const zh = resolveLanguage(session.settings.language) === 'zh';
-      $.ui.toast(zh ? 'Glowbar：鼠标放在用量条上看详情，点一下吉祥物或用量条固定打开，里面有 ⚙ 设置。'
-        : 'Glowbar: hover the bars for details, click the mascot or the bars to keep it open, then ⚙ Settings.');
-      await $.store.set('onboarded-2.14', true).catch(() => undefined);
+      $.ui.toast(zh ? 'Glowbar：鼠标放在用量条上看用量，点一下吉祥物直接打开设置。'
+        : 'Glowbar: hover the bars for your usage; click the mascot for settings.');
+      await $.store.set('onboarded-2.15', true).catch(() => undefined);
     }
     session.clockTimer = $.clock.every(30_000, async () => {
       const now = await $.clock.now();
@@ -430,14 +431,28 @@ export const register: Register = (on, options) => {
     );
   });
 
-  on('ui.message', async ($, e, next) => {
+  on('ui.message', async ($, received, next) => {
+    // A click arrives as one message, `action@where`; log where, act on the action.
+    let e = received;
+    if (typeof e.data === 'string' && e.data.includes('@')) {
+      const [action, where] = e.data.split('@');
+      if (session.active) diag($, session, `click ${where} → ${action}`);
+      e = { ...e, data: action };
+    }
+    if (e.data === 'glowbar:miss') return {};
     const patch = typeof e.data === 'string' && e.data.startsWith('glowbar:set:')
       ? patches[e.data.slice('glowbar:set:'.length)] : undefined;
     if (session.active && e.surface === 'desktop' && patch) {
       await change($, session, patch);
       return {};
     }
-    // One click on the mascot, the bars or a peeking card: open or close the card.
+    // One click on the mascot: settings, at once. Another closes them.
+    if (session.active && e.surface === 'desktop' && e.data === 'glowbar:mascot') {
+      if (session.open && session.inlineSettings) closeCard($, session);
+      else await openSettings($, session, 'mascot');
+      return {};
+    }
+    // One click on the bars or a peeking card: keep the usage card open, or close it.
     if (session.active && e.surface === 'desktop' && (e.data === 'glowbar:toggle' || e.data === 'glowbar:pin')) {
       if (session.open) {
         closeCard($, session);
@@ -638,15 +653,19 @@ export const register: Register = (on, options) => {
         { label: 'English', value: 'en', active: settings.language === 'en' }] },
     ];
     const inlineBottom = usageBottom;
-    const inlineWidth = Math.min(48, width - mascotWidth - 0.4);
+    // A wide window puts the settings side by side, so all of them fit on one page.
+    const spare = width - mascotWidth - 0.4;
+    const settingsColumns = spare >= TWO_COLUMNS_FROM + 2 ? 2 : 1;
+    const inlineWidth = Math.min(settingsColumns === 2 ? 96 : 48, spare);
     const room = floatRows - inlineBottom - 0.6;
-    // Rows that don't fit go on a second page of the same card, never out of reach.
-    const fitRows = Math.max(2, Math.min(allRows.length, Math.floor((room - 0.4) / 1.0) - 1));
-    const pages = Math.ceil(allRows.length / fitRows);
+    // Lines that don't fit go on a second page of the same card, never out of reach.
+    const fitLines = Math.max(2, Math.min(Math.ceil(allRows.length / settingsColumns), Math.floor((room - 0.4) / 1.0) - 1));
+    const perPage = fitLines * settingsColumns;
+    const pages = Math.ceil(allRows.length / perPage);
     const page = Math.min(session.settingsPage, pages - 1);
-    const inlineRows = allRows.slice(page * fitRows, (page + 1) * fitRows);
+    const inlineRows = allRows.slice(page * perPage, (page + 1) * perPage);
     // Every page keeps the height of the first, so the card doesn't jump.
-    const pageRows = Math.min(fitRows, allRows.length);
+    const pageRows = fitLines;
     const inlinePitch = Math.max(1, Math.min(1.25, (room - 0.4) / (pageRows + 1)));
     const inlineHeight = (pageRows + 1) * inlinePitch + 0.4;
     const inlineTitle = `Glowbar ${t.settings}`;
@@ -713,7 +732,7 @@ export const register: Register = (on, options) => {
             right={usageRight} width={inlineWidth} height={inlineHeight} backgroundColor={palette.card}
             borderStyle="round" borderColor={cardBorder} paddingX={1} paddingY={0.2}>
             <Client key="settings-card" module="./settings-card.ts" width={inlineWidth - 2} height={inlineHeight - 0.4}
-              props={{ title: inlineTitle, rows: inlineRows, pitch: inlinePitch, width: inlineWidth - 2, palette, back: t.back, page, pages }} />
+              props={{ title: inlineTitle, rows: inlineRows, pitch: inlinePitch, width: inlineWidth - 2, palette, back: t.back, page, pages, columns: settingsColumns }} />
           </Box>
         )}
       </Box>

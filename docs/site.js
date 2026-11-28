@@ -175,12 +175,15 @@
     walker.style.cursor = hero.hovered ? 'pointer' : 'default';
   });
   walker.addEventListener('mouseleave', () => { hero.hovered = false; });
-  // One click on the crab pokes it and keeps the card open (or closes it), as in the plugin.
+  // One click on the crab pokes it and opens settings, as in the plugin; here
+  // that means the settings controls beside the demo light up.
   walker.addEventListener('click', e => {
     if (!overCrab(pointerCell(e))) return;
     hero.poke();
-    state.pinned = !state.pinned;
-    render();
+    const controls = $('controls');
+    controls.classList.add('flash');
+    setTimeout(() => controls.classList.remove('flash'), 1200);
+    $('settings-sim').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   });
 
   // ---- Platform minis and mascot cards -----------------------------------

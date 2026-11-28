@@ -22,7 +22,7 @@ Hover for exact numbers and reset times. A pixel mascot keeps you company.
 - **Two bars, zero clutter.** The 5-hour window sits on the composer's edge and the weekly window just above it. No extra row, nothing covering the conversation. The ends taper softly into the composer's rounded corners.
 - **Your colors.** Orange by default. **Auto** paints with Claude Code's own theme colors, so it follows light, dark and custom themes; Blue and Mono are there too.
 - **Sees the wall coming.** A pace forecast learns how fast each window is filling: the card says "runs out ~14:20 at this pace, 40m early" (or that you're fine until reset), a ghost on the bar shows where you'll be at reset, and one toast warns when the 5-hour window will run out within the hour. Bars also brighten as a window fills and thicken past 85%.
-- **Hover to peek, click to keep.** Hover the bars or the mascot for a card with percent used and reset times. One click on the mascot or the bars keeps it open; ✕ or another click closes it.
+- **Hover for usage, click the mascot for settings.** Hover the bars for a card with percent used and reset times; click the bars to keep it open. One click on the mascot opens settings right away; ✕ or another click closes them.
 - **Readable resets.** Under a day: "resets in 29 min". Beyond: "resets Thu 12/3 23:00", in your local time. English or Chinese, following your system.
 - **A mascot with a life of its own.** Pick a crab (the default), a firefly or a robot. While idle it does something different every time: blinks, looks around, waves, hops, wanders sideways, dances. It snaps, flutters or scans while Claude works, cheers when a reply lands, sweats near your limit and dozes off after five quiet minutes. The firefly's tail and the robot's antenna light show your 5-hour status. Motion pauses when your system asks for reduced motion and while the window isn't focused.
 - **Play with it.** Its eyes follow your pointer. Each click also pokes it (it hops, spins, blushes or sends hearts); rub back and forth to pet it.
@@ -46,7 +46,7 @@ Update with `claude plugin update glowbar@glowbar`; uninstall with `claude plugi
 
 ## Settings
 
-Click the mascot (or hover the bars) and press **⚙ Settings** on the card: the card turns into settings in the same place, with **‹ Usage** to go back and **✕** to close. `/glowbar` and right-click → **Glowbar settings** open that same card. Settings that don't fit the window's height are on a second page (**1/2 ›**). If the window is too small for the card, `/glowbar` opens a side pane instead. Changes apply at once and are kept across sessions.
+Click the mascot. That's it: the settings card opens beside the composer, every setting on one page in a normal-width window, and each choice applies at once. **‹ Usage** shows your usage, **✕** or another click on the mascot closes it. **⚙ Settings** on the usage card, `/glowbar` and right-click → **Glowbar settings** open the same card. In a narrow window settings take two pages (**1/2 ›**); if the window is too small for the card, `/glowbar` opens a side pane. Changes apply at once and are kept across sessions.
 
 | Setting | Choices |
 | --- | --- |

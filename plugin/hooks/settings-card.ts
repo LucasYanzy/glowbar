@@ -12,11 +12,16 @@ export type SettingsRow = { id: string; title: string; choices: SettingsChoice[]
 type CardProps = {
   title: string; rows: SettingsRow[]; pitch: number; width: number; palette: Palette;
   back: string; page: number; pages: number;
+  // Settings side by side in a wide card, so they all fit on one page.
+  columns?: number;
 };
 type Hit = { message: string; x: number; y: number; columns: number; label: string; active: boolean };
 
 export const LABEL_COLUMNS = 11;
 const GAP = 0.3;
+export const COLUMN_GAP = 2;
+// The widest row (four choices) needs about 41 cells; two columns fit from here.
+export const TWO_COLUMNS_FROM = 84;
 
 // Equal segments when every label fits; otherwise widths follow the labels,
 // so a narrow card shortens the roomy choices before cutting a long one.
@@ -43,16 +48,26 @@ export function header({ width, back, page, pages }: Pick<CardProps, 'width' | '
   return hits;
 }
 
-export function layout(props: Pick<CardProps, 'rows' | 'pitch' | 'width' | 'back' | 'page' | 'pages'>): Hit[] {
+// Where each setting's label goes: column by column, top to bottom within a page.
+export function places(count: number, width: number, columns = 1) {
+  const column = (width - COLUMN_GAP * (columns - 1)) / columns;
+  const lines = Math.ceil(count / columns);
+  return Array.from({ length: count }, (_, i) => ({
+    left: Math.floor(i / lines) * (column + COLUMN_GAP), line: i % lines, width: column,
+  }));
+}
+
+export function layout(props: Pick<CardProps, 'rows' | 'pitch' | 'width' | 'back' | 'page' | 'pages' | 'columns'>): Hit[] {
   const { rows, pitch, width } = props;
   const hits = header(props);
-  const span = width - LABEL_COLUMNS;
+  const at = places(rows.length, width, props.columns);
   rows.forEach((row, index) => {
-    const widths = spans(row.choices.map(choice => choice.label), span);
-    let x = LABEL_COLUMNS;
+    const { left, line, width: column } = at[index];
+    const widths = spans(row.choices.map(choice => choice.label), column - LABEL_COLUMNS);
+    let x = left + LABEL_COLUMNS;
     row.choices.forEach((choice, i) => {
       hits.push({
-        message: `glowbar:set:${row.id}:${choice.value}`, x, y: (index + 1) * pitch + 0.15,
+        message: `glowbar:set:${row.id}:${choice.value}`, x, y: (line + 1) * pitch + 0.15,
         columns: widths[i] - GAP, label: choice.label, active: choice.active,
       });
       x += widths[i];
@@ -73,7 +88,9 @@ const settingsCard: ClientModule<CardProps, string | null> = (props, surface) =>
     const hit = event.type === 'leave' ? undefined : at(x, y);
     const next = hit?.message ?? null;
     if (next !== hovered) surface.setState(next);
-    if (event.type === 'up' && hit) surface.post(hit.message);
+    // One post per click: a later post in the same frame replaces an earlier
+    // one. Where it landed rides along after @, for the log.
+    if (event.type === 'up') surface.post(`${hit?.message ?? 'glowbar:miss'}@settings ${x.toFixed(1)},${y.toFixed(1)}/${props.width.toFixed(0)}`);
   });
 
   const controls = hits.filter(hit => !hit.message.startsWith('glowbar:set:'));
@@ -95,8 +112,9 @@ const settingsCard: ClientModule<CardProps, string | null> = (props, surface) =>
     Box({ key: 'rule', position: 'absolute', left: 0, top: 1.05, width: props.width, height: 0.06,
       backgroundColor: palette.track }),
   ];
+  const spots = places(props.rows.length, props.width, props.columns);
   props.rows.forEach((row, r) => {
-    children.push(Box({ key: `label-${row.id}`, position: 'absolute', left: 0, top: (r + 1) * props.pitch + 0.15,
+    children.push(Box({ key: `label-${row.id}`, position: 'absolute', left: spots[r].left, top: (spots[r].line + 1) * props.pitch + 0.15,
       width: LABEL_COLUMNS - 1, height: 1, children: [Text({ color: palette.dim, wrap: 'truncate', children: row.title })] }));
   });
   for (const hit of segments) {
@@ -108,7 +126,8 @@ const settingsCard: ClientModule<CardProps, string | null> = (props, surface) =>
       children: [Text({ color: hit.active ? palette.chipActiveText : palette.text, bold: hit.active, wrap: 'truncate', children: hit.label })],
     }));
   }
-  return Box({ width: props.width, height: (props.rows.length + 1) * props.pitch, children });
+  const lines = Math.ceil(props.rows.length / (props.columns ?? 1));
+  return Box({ width: props.width, height: (lines + 1) * props.pitch, children });
 };
 
 export default settingsCard;

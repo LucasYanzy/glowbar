@@ -160,9 +160,9 @@ export function mascot(draw: (ctx: DrawContext) => Rect[]): ClientModule<MascotP
         return;
       }
       if (event.type === 'up') {
-        // One click opens or closes the usage card, and the mascot reacts to the poke.
-        surface.post('glowbar:click:mascot');
-        surface.post('glowbar:toggle');
+        // One click opens or closes settings, and the mascot reacts to the poke.
+        // Exactly one post: a later one in the same frame would replace it.
+        surface.post('glowbar:mascot@mascot');
         const next = { ...current, lastUp: Date.now(), action: null };
         next.reaction = pick(next, REACTIONS);
         next.reactionAt = current.frame;

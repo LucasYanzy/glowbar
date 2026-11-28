@@ -38,10 +38,12 @@ const usageCard: ClientModule<CardProps, Hover> = ({ rows, palette, width, open,
       : open && x >= closeX ? 'close' : x >= gearX && x < gearX + gearWidth ? 'gear' : null;
     if (over !== hovered) surface.setState(over);
     if (event.type === 'up') {
-      if (over === 'gear') surface.post('glowbar:settings:gear');
-      else if (over === 'close') surface.post('glowbar:close');
-      // Anywhere else on a peeking card keeps it open.
-      else if (!open) surface.post('glowbar:toggle');
+      // One post per click (a later post in the same frame replaces an earlier
+      // one); where it landed rides along after @, for the log. Anywhere else
+      // on a peeking card keeps it open.
+      const action = over === 'gear' ? 'glowbar:settings:gear' : over === 'close' ? 'glowbar:close'
+        : open ? 'glowbar:miss' : 'glowbar:toggle';
+      surface.post(`${action}@usage ${x.toFixed(1)},${y.toFixed(1)}/${width.toFixed(0)}`);
     }
     if (event.type === 'enter') surface.post('glowbar:enter');
     if (event.type === 'leave') surface.post('glowbar:leave');
