@@ -109,6 +109,10 @@ python3 scripts/make-art.py                   # redraws the icon and preview ima
 python3 -m http.server -d docs 4173           # the website, at http://localhost:4173
 ```
 
+## Also by the author
+
+[**Afterimage**](https://github.com/LucasYanzy/afterimage): see what Claude Code and Codex compaction summarized away, search it, and bring the original turns back.
+
 ## License
 
 MIT. Glowbar is an independent project and is not affiliated with Anthropic or OpenAI.

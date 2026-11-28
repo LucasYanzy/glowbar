@@ -109,6 +109,10 @@ python3 scripts/make-art.py                   # 重新绘制图标和预览图
 python3 -m http.server -d docs 4173           # 官网，打开 http://localhost:4173
 ```
 
+## 作者的另一个项目
+
+[**Afterimage**](https://github.com/LucasYanzy/afterimage)：看清 Claude Code 和 Codex 的压缩丢掉了什么，能搜到，还能把原文找回来。
+
 ## 许可
 
 MIT。Glowbar 是独立项目，与 Anthropic、OpenAI 无关联。
