@@ -46,7 +46,7 @@ Update with `claude plugin update glowbar@glowbar`; uninstall with `claude plugi
 
 ## Settings
 
-Double-click the mascot, right-click anywhere and choose **Glowbar settings**, click the ⚙ on the usage card, or run `/glowbar`. Changes apply at once and are kept across sessions.
+Hover the bars and click **⚙ Settings** on the usage card, double-click the mascot, right-click and choose **Glowbar settings**, or run `/glowbar`. Changes apply at once and are kept across sessions.
 
 | Setting | Choices |
 | --- | --- |
