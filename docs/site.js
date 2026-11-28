@@ -1,4 +1,4 @@
-// Glowbar website: fireflies, the hero stage, platform minis, mascot cards,
+// Glowbar website: the hero stage and playground, platform minis, mascot cards,
 // tabs, language and theme. Mascots come from sprites.js (window.Glowbar).
 (() => {
   const $ = id => document.getElementById(id);
@@ -7,40 +7,6 @@
   const G = window.Glowbar;
   const lang = () => document.body.dataset.lang;
   let CELL = 5; // CSS pixels per sprite pixel on the stage; follows the Size setting
-
-  // ---- Fireflies in the background -----------------------------------------
-  const sky = $('fireflies');
-  const sctx = sky.getContext('2d');
-  let flies = [];
-  const sizeSky = () => {
-    const dpr = Math.min(2, devicePixelRatio || 1);
-    sky.width = innerWidth * dpr; sky.height = innerHeight * dpr;
-    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const count = Math.round(Math.min(38, innerWidth / 40));
-    flies = Array.from({ length: count }, () => ({
-      x: Math.random() * innerWidth, y: Math.random() * innerHeight, r: 0.6 + Math.random() * 1.1,
-      vx: (Math.random() - 0.5) * 0.25, vy: -0.08 - Math.random() * 0.22, phase: Math.random() * Math.PI * 2,
-    }));
-  };
-  const drawSky = time => {
-    sctx.clearRect(0, 0, innerWidth, innerHeight);
-    const light = root.dataset.theme === 'light';
-    for (const f of flies) {
-      if (!reduced) {
-        f.x += f.vx + Math.sin(time / 1700 + f.phase) * 0.15; f.y += f.vy;
-        if (f.y < -10) { f.y = innerHeight + 10; f.x = Math.random() * innerWidth; }
-      }
-      const a = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(time / 900 + f.phase));
-      const g = sctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 4);
-      g.addColorStop(0, light ? `rgba(224,133,92,${0.4 * a})` : `rgba(255,205,140,${0.6 * a})`);
-      g.addColorStop(1, 'rgba(255,190,120,0)');
-      sctx.fillStyle = g;
-      sctx.beginPath(); sctx.arc(f.x, f.y, f.r * 4, 0, Math.PI * 2); sctx.fill();
-    }
-    requestAnimationFrame(drawSky);
-  };
-  addEventListener('resize', sizeSky);
-  sizeSky(); requestAnimationFrame(drawSky);
 
   // ---- Hero stage ----------------------------------------------------------
   const walker = $('walker');
