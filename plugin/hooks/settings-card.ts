@@ -62,15 +62,16 @@ export function layout(props: Pick<CardProps, 'rows' | 'pitch' | 'width' | 'back
   const hits = header(props);
   const at = places(rows.length, width, props.columns);
   rows.forEach((row, index) => {
-    const { left, line, width: column } = at[index];
+    const { left, line, width: column } = at[index] ?? { left: 0, line: index, width };
     const widths = spans(row.choices.map(choice => choice.label), column - LABEL_COLUMNS);
     let x = left + LABEL_COLUMNS;
     row.choices.forEach((choice, i) => {
+      const span = widths[i] ?? 0;
       hits.push({
         message: `glowbar:set:${row.id}:${choice.value}`, x, y: (line + 1) * pitch + 0.15,
-        columns: widths[i] - GAP, label: choice.label, active: choice.active,
+        columns: span - GAP, label: choice.label, active: choice.active,
       });
-      x += widths[i];
+      x += span;
     });
   });
   return hits;
@@ -114,7 +115,8 @@ const settingsCard: ClientModule<CardProps, string | null> = (props, surface) =>
   ];
   const spots = places(props.rows.length, props.width, props.columns);
   props.rows.forEach((row, r) => {
-    children.push(Box({ key: `label-${row.id}`, position: 'absolute', left: spots[r].left, top: (spots[r].line + 1) * props.pitch + 0.15,
+    const spot = spots[r] ?? { left: 0, line: r };
+    children.push(Box({ key: `label-${row.id}`, position: 'absolute', left: spot.left, top: (spot.line + 1) * props.pitch + 0.15,
       width: LABEL_COLUMNS - 1, height: 1, children: [Text({ color: palette.dim, wrap: 'truncate', children: row.title })] }));
   });
   for (const hit of segments) {
