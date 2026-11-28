@@ -1,6 +1,6 @@
 {
   "name": "glowbar",
-  "version": "2.13.4",
+  "version": "2.14.0",
   "description": "Codex subscription usage and reset times · 查看 Codex 的订阅额度与重置时间。",
   "skills": "./codex-skills/",
   "interface": {

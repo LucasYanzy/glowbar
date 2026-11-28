@@ -2,6 +2,8 @@ import { expect, mock, test } from 'claude-code/testing';
 import { advance, fresh } from '../hooks/sprite';
 import { palettes } from '../hooks/palette';
 import { addSample, forecast, LOOKBACK } from '../hooks/forecast';
+import { layout } from '../hooks/settings-card';
+import { columnsOf } from '../hooks/usage-card';
 
 const now = new Date('2026-11-25T15:00:00Z').getTime();
 const later = '2026-11-25T17:25:00Z';
@@ -15,6 +17,9 @@ const abovePrompt = {
   props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10,
     bodyColumns: 88, scroll: { offset: 0, bodyRows: 10 }, view: {} },
 } as const;
+// The cell whose centre (cell + 0.5, as the cards read a pointer) lands inside a control.
+const cellOf = (hit: { x: number; y: number; columns: number }): [number, number] =>
+  [Math.floor(hit.x + hit.columns / 2), Math.floor(hit.y + 0.49)];
 type Drawn = { props: Record<string, unknown> };
 // Each bar is a container keyed bar-5h / bar-1w holding tapered fill and track segments.
 const bar = (boxes: Drawn[], label: string) => boxes.find(box => box.props.key === `bar-${label}`)?.props;
@@ -104,7 +109,7 @@ test('the desktop adds two independently expiring fills at the composer edge', {
   await ui.pointer({ type: 'leave', x: 1, y: 0, in: 'usage-card' });
   await clock.advance(700);
   expect(await ui.find({ key: 'usage-details' })).toBeUndefined();
-  // A click pins the card; it stays after the pointer leaves, and a second click unpins it.
+  // A click keeps the card open after the pointer leaves; a second click closes it.
   await ui.pointer({ type: 'down', x: 1, y: 0, button: 'left', in: 'usage-hover' });
   await ui.pointer({ type: 'up', x: 1, y: 0, button: 'left', in: 'usage-hover' });
   await clock.advance(300);
@@ -171,12 +176,12 @@ test('the user can hide the mascot and adjust both tracks', {
   await ui.unmount();
 });
 
-test('a double click on the mascot opens the settings pane, whose buttons apply and persist', {
+test('one click on the mascot keeps the card open; ⚙ turns it into settings; ‹ and ✕ go back', {
   options: { language: 'English' },
 }, async ($, on) => {
   const clock = mock.clock(on, { now });
   // 2.8.0 stored the mascot as a boolean; it reads back as the crab.
-  const stored = new Map<string, unknown>([['settings', { mascot: true, size: 'medium' }]]);
+  const stored = new Map<string, unknown>([['settings', { mascot: true, size: 'medium' }], ['onboarded', true]]);
   on('store.get', (_host, e) => ({ value: stored.get(e.key) }));
   on('store.set', (_host, e) => { stored.set(e.key, e.value); return { value: undefined }; });
   const toasts: string[] = [];
@@ -190,87 +195,145 @@ test('a double click on the mascot opens the settings pane, whose buttons apply 
   const ui = await $.ui.mount(prompt);
   const mascot = async () => (await ui.find({ key: 'mascot' }))?.props;
   expect(await mascot()).toMatchObject({ module: expect.stringContaining('crab') });
-  // The first run says where the settings are, once.
-  expect(toasts).toHaveLength(1);
-  expect(stored.get('onboarded')).toBe(true);
-  // One click is a poke; a double click opens the settings pane.
-  const tap = async () => {
-    await ui.pointer({ type: 'down', x: 1, y: 0, button: 'left', in: 'mascot' });
-    await ui.pointer({ type: 'up', x: 1, y: 0, button: 'left', in: 'mascot' });
+  // People who learned the old double click hear the new way once.
+  expect(toasts).toEqual([expect.stringContaining('click the mascot or the bars')]);
+  expect(stored.get('onboarded-2.14')).toBe(true);
+  const click = async (where: string, x = 1, y = 0) => {
+    await ui.pointer({ type: 'down', x, y, button: 'left', in: where });
+    await ui.pointer({ type: 'up', x, y, button: 'left', in: where });
+    await clock.advance(200);
   };
-  await tap();
+  const usageCard = async () => (await ui.find({ key: 'usage-card' }))?.props.props as
+    { open: boolean; width: number; hint: string } | undefined;
+
+  // One click: the usage card stays open, says so with a ✕, and needs no hint.
+  await click('mascot');
+  expect(await usageCard()).toMatchObject({ open: true });
   expect(await ui.find({ key: 'settings' })).toBeUndefined();
-  await tap();
-  await clock.advance(200);
-  // Right beside the composer, no pane involved.
-  expect(opened).toHaveLength(0);
+  // A second click closes it.
+  await click('mascot');
+  expect(await ui.find({ key: 'usage-details' })).toBeUndefined();
+
+  // ⚙ on the card opens settings in the same place; no pane.
+  await click('mascot');
+  const { width } = (await usageCard())!;
+  await click('usage-card', width - 6, 0);
   expect(await ui.find({ key: 'settings' })).toBeDefined();
-  // /glowbar opens the desktop's own pane: native buttons, no space limit.
-  await $.command.run({ command: 'glowbar', args: '' } as never);
-  expect(opened).toEqual(['glowbar-settings']);
-  expect(await ui.find({ key: 'settings' })).toBeUndefined();
-  const pane = await $.ui.mount({ plugin: 'glowbar', surface: 'desktop', component: 'Pane', requestId: 'glowbar-settings',
-    props: { placement: 'dock' } } as never);
-  const press = (key: string) => $.ui.press({ plugin: 'glowbar', key });
-  expect(await pane.findAll({ type: 'Button' })).toHaveLength(4 + 3 + 2 + 4 + 3 + 3 + 2 + 3);
-  await press('size-large');
+  expect(opened).toHaveLength(0);
+  // A chip applies and persists.
+  const card = async () => (await ui.find({ key: 'settings-card' }))?.props.props as
+    { rows: { id: string; choices: { label: string; value: string }[] }[]; width: number; pitch: number; page: number; pages: number };
+  const chip = async (message: string) => {
+    const props = await card();
+    const hit = layout(props).find(h => h.message === message)!;
+    expect(hit).toBeDefined();
+    await click('settings-card', ...cellOf(hit));
+  };
+  await chip('glowbar:set:size:large');
   expect(stored.get('settings')).toMatchObject({ size: 'large', mascot: 'crab' });
   expect(await mascot()).toMatchObject({ props: { scale: 2 } });
-  await press('theme-blue');
-  expect(trackColor(await ui.findAll({ type: 'Box' }), '5h')).toBe('#4a5163');
-  await press('mascot-firefly');
-  expect(await mascot()).toMatchObject({ module: expect.stringContaining('firefly') });
-  await press('mascot-bot');
+  await chip('glowbar:set:mascot:bot');
   expect(await mascot()).toMatchObject({ module: expect.stringContaining('bot') });
-  await press('bar-thick');
-  expect(bar(await ui.findAll({ type: 'Box' }), '5h')).toMatchObject({ height: 0.13 });
-  await press('mascot-none');
-  expect(await mascot()).toBeUndefined();
-  // The active choice is the primary button.
-  expect((await pane.find({ key: 'mascot-none' }))?.props).toMatchObject({ variant: 'primary' });
-  await press('language-zh');
-  expect(await pane.find({ type: 'Text', text: /吉祥物/ })).toBeDefined();
-  await clock.advance(100);
+  // ‹ Usage goes back to the usage card, still open.
+  await chip('glowbar:back');
+  expect(await ui.find({ key: 'settings' })).toBeUndefined();
+  expect(await usageCard()).toMatchObject({ open: true });
+  // ✕ closes everything.
+  await click('usage-card', (await usageCard())!.width - 1, 0);
+  expect(await ui.find({ key: 'usage-details' })).toBeUndefined();
+
+  // /glowbar opens the very same card, not a pane.
+  const reply = await $.command.run({ command: 'glowbar', args: '' } as never);
+  await clock.advance(200);
+  expect(reply.text).toContain('2.14.0');
+  expect(reply.text).toContain('above the prompt');
+  expect(opened).toHaveLength(0);
+  expect(await ui.find({ key: 'settings' })).toBeDefined();
   // The log of requests is kept where it can be read.
-  expect((stored.get('diag') as string[]).some(line => line.includes('settings requested from mascot'))).toBe(true);
-  await pane.unmount();
+  expect((stored.get('diag') as string[]).some(line => line.includes('settings requested from gear'))).toBe(true);
   await ui.unmount();
 });
 
-test('when the desktop does not place the pane, settings appear beside the composer and always fit', {
+test('the pane still works for a window too small for the card, with native buttons', {
   options: { language: 'English' },
 }, async ($, on) => {
   const clock = mock.clock(on, { now });
-  on('ui.open', () => ({ value: { isPlaced: false, reason: 'below 144 columns' } }));
+  const stored = new Map<string, unknown>([['onboarded-2.14', true]]);
+  on('store.get', (_host, e) => ({ value: stored.get(e.key) }));
+  on('store.set', (_host, e) => { stored.set(e.key, e.value); return { value: undefined }; });
+  const opened: string[] = [];
+  on('ui.open', (_host, e) => { opened.push(e.id); return { value: { isPlaced: true } }; });
   on('ui.toast', () => ({ value: undefined }));
   on('session.start', (_host, e) => ({ cwd: e.cwd }));
   on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: false } }));
   on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true });
-  for (const floatRows of [8, 12, 20]) {
-    const ui = await $.ui.mount({ ...prompt, props: { ...prompt.props, floatRows } });
-    const reply = await $.command.run({ command: 'glowbar', args: '' } as never);
-    expect(reply.text).toContain('2.13.4');
-    expect(reply.text).toContain('settings card');
+  // Too short for the card above the composer.
+  const ui = await $.ui.mount({ ...prompt, props: { ...prompt.props, floatRows: 3 } });
+  await clock.advance(10);
+  const reply = await $.command.run({ command: 'glowbar', args: '' } as never);
+  expect(opened).toEqual(['glowbar-settings']);
+  expect(reply.text).toContain('side pane');
+  const pane = await $.ui.mount({ plugin: 'glowbar', surface: 'desktop', component: 'Pane', requestId: 'glowbar-settings',
+    props: { placement: 'dock' } } as never);
+  const press = (key: string) => $.ui.press({ plugin: 'glowbar', key });
+  expect(await pane.findAll({ type: 'Button' })).toHaveLength(4 + 3 + 2 + 4 + 3 + 3 + 2 + 3);
+  await press('theme-blue');
+  expect(trackColor(await ui.findAll({ type: 'Box' }), '5h')).toBe('#4a5163');
+  await press('mascot-none');
+  expect((await pane.find({ key: 'mascot-none' }))?.props).toMatchObject({ variant: 'primary' });
+  await press('language-zh');
+  expect(await pane.find({ type: 'Text', text: /吉祥物/ })).toBeDefined();
+  await pane.unmount();
+  await ui.unmount();
+});
+
+test('settings that do not fit go on a second page of the same card, and labels are never cut', {
+  options: { language: '中文' },
+}, async ($, on) => {
+  const clock = mock.clock(on, { now });
+  on('ui.open', () => ({ value: { isPlaced: false } }));
+  on('ui.toast', () => ({ value: undefined }));
+  on('session.start', (_host, e) => ({ cwd: e.cwd }));
+  on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: false } }));
+  on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true });
+  for (const [floatRows, floatColumns] of [[8, 110], [12, 110], [20, 110], [12, 70]] as const) {
+    const ui = await $.ui.mount({ ...prompt, props: { ...prompt.props, floatRows, floatColumns } });
+    await $.command.run({ command: 'glowbar', args: '' } as never);
     await clock.advance(200);
-    const card = (await ui.find({ key: 'settings' }))?.props as { bottom: number; height: number } | undefined;
-    expect(card).toBeDefined();
-    // The whole card sits inside the space the desktop gives the plugin.
-    expect(card!.bottom + card!.height).toBeLessThanOrEqual(floatRows);
-    const rows = ((await ui.find({ key: 'settings-card' }))?.props.props as { rows: { id: string }[] }).rows;
-    expect(rows[0]?.id).toBe('mascot');
-    if (floatRows >= 20) expect(rows).toHaveLength(8);
-    // Its ✕ closes it.
-    const width = ((await ui.find({ key: 'settings-card' }))?.props.props as { width: number }).width;
-    await ui.pointer({ type: 'down', x: width - 1, y: 0, button: 'left', in: 'settings-card' });
-    await ui.pointer({ type: 'up', x: width - 1, y: 0, button: 'left', in: 'settings-card' });
+    const seen = new Set<string>();
+    for (let guard = 0; guard < 4; guard++) {
+      const box = (await ui.find({ key: 'settings' }))?.props as { bottom: number; height: number };
+      expect(box).toBeDefined();
+      // The whole card sits inside the space the desktop gives the plugin.
+      expect(box.bottom + box.height).toBeLessThanOrEqual(floatRows);
+      const props = (await ui.find({ key: 'settings-card' }))?.props.props as Parameters<typeof layout>[0] & { page: number; pages: number };
+      props.rows.forEach(row => seen.add(row.id));
+      // Every choice gets room for its whole label.
+      for (const hit of layout(props).filter(h => h.message.startsWith('glowbar:set:'))) {
+        expect(hit.columns).toBeGreaterThanOrEqual(columnsOf(hit.label));
+      }
+      if (props.page + 1 >= props.pages) break;
+      const next = layout(props).find(h => h.message.startsWith('glowbar:page:'))!;
+      const [px, py] = cellOf(next);
+      await ui.pointer({ type: 'down', x: px, y: py, button: 'left', in: 'settings-card' });
+      await ui.pointer({ type: 'up', x: px, y: py, button: 'left', in: 'settings-card' });
+      await clock.advance(50);
+    }
+    // Nothing is out of reach: every setting is on some page.
+    expect(seen.size).toBe(8);
+    // ✕ closes the card.
+    const props = (await ui.find({ key: 'settings-card' }))?.props.props as { width: number };
+    await ui.pointer({ type: 'down', x: props.width - 2, y: 0, button: 'left', in: 'settings-card' });
+    await ui.pointer({ type: 'up', x: props.width - 2, y: 0, button: 'left', in: 'settings-card' });
     await clock.advance(200);
     expect(await ui.find({ key: 'settings' })).toBeUndefined();
     await ui.unmount();
   }
 });
 
-test('a pane open that never answers falls back to the settings card', async ($, on) => {
+test('a pane open that never answers does not hang /glowbar', async ($, on) => {
   const clock = mock.clock(on, { now });
   on('ui.open', () => new Promise(() => {}) as never);
   on('ui.toast', () => ({ value: undefined }));
@@ -278,12 +341,11 @@ test('a pane open that never answers falls back to the settings card', async ($,
   on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: false } }));
   on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true });
-  const ui = await $.ui.mount(prompt);
+  const ui = await $.ui.mount({ ...prompt, props: { ...prompt.props, floatRows: 3 } });
+  await clock.advance(10);
   const running = $.command.run({ command: 'glowbar', args: '' } as never);
   await clock.advance(900);
-  await running;
-  await clock.advance(200);
-  expect(await ui.find({ key: 'settings' })).toBeDefined();
+  expect((await running).text).toContain('Glowbar');
   await ui.unmount();
 });
 
@@ -390,7 +452,9 @@ test('the right-click menu opens Glowbar settings', { options: { language: 'Engl
   expect(await menu.find({ type: 'Text', text: /Mascot, colors, bars/ })).toBeDefined();
   await $.ui.press({ plugin: 'glowbar', key: 'glowbar-settings' });
   await clock.advance(200);
-  expect(opened).toEqual(['glowbar-settings']);
+  // The same card as everywhere else, not a separate pane.
+  expect(opened).toEqual([]);
+  expect(await ui.find({ key: 'settings' })).toBeDefined();
   await menu.unmount();
   await ui.unmount();
 });
@@ -451,7 +515,7 @@ test('the card forecasts the pace, the bar shows a ghost, and one toast warns', 
   await clock.advance(400);
   const card = (await ui.find({ key: 'usage-card' }))?.props.props as { pace: { tone: string; text: string } };
   expect(card.pace.tone).toBe('warn');
-  expect(card.pace.text).toMatch(/^5h · 照这个速度约 \d\d:\d\d 用完，比重置早/);
+  expect(card.pace.text).toMatch(/^5h · 预计 \d\d:\d\d 用完，比重置早/);
   // 60% used, 40% to go at 1.5%/min is under an hour: one toast, once per window.
   expect(toasts.filter(text => text.includes('5 小时额度'))).toHaveLength(1);
   await $.session.measure({ context: { window: 50 }, changed: ['rateLimits'], rateLimits: [

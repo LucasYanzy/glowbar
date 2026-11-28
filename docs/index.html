@@ -103,9 +103,15 @@
   .card .pace { margin-top: 2px; color: var(--dim); font-family: var(--font); font-size: 12.5px; }
   .card .pace.warn { color: #ffab75; font-weight: 650; }
   .walker { position: absolute; left: 50px; width: calc(100% - 100px); bottom: 160px; height: 65px; image-rendering: pixelated; cursor: pointer; z-index: 3; }
-  .card { position: absolute; right: 70px; bottom: 182px; min-width: 400px; padding: 12px 16px; border-radius: 14px; border: 1px solid var(--s3); background: color-mix(in srgb, var(--s1) 92%, transparent); backdrop-filter: blur(10px); box-shadow: 0 18px 50px rgba(0,0,0,.3); font: 13px/1.95 var(--mono); opacity: 0; transform: translateY(10px) scale(.98); pointer-events: none; transition: opacity .22s, transform .22s; z-index: 4; }
+  /* Above the mascot's lane (walker: bottom 160px + 65px), like the plugin's card. */
+  .card { position: absolute; right: 70px; bottom: 234px; min-width: 400px; padding: 12px 16px; border-radius: 14px; border: 1px solid var(--s3); background: color-mix(in srgb, var(--s1) 92%, transparent); backdrop-filter: blur(10px); box-shadow: 0 18px 50px rgba(0,0,0,.3); font: 13px/1.95 var(--mono); opacity: 0; transform: translateY(10px) scale(.98); pointer-events: none; transition: opacity .22s, transform .22s; z-index: 4; }
   .card.show { opacity: 1; transform: none; pointer-events: auto; }
   .card .head { display: flex; justify-content: space-between; color: var(--muted); }
+  .card .card-actions { display: inline-flex; gap: 6px; }
+  .card #card-gear, .card #card-close { cursor: pointer; padding: 0 6px; border-radius: 6px; background: color-mix(in srgb, var(--fg, #fff) 8%, transparent); color: var(--fg, inherit); }
+  .card #card-gear:hover, .card #card-close:hover { background: var(--accent); color: #111; }
+  .card #card-close[hidden] { display: none; }
+  .card { cursor: pointer; }
   .card .row { display: grid; grid-template-columns: 28px 70px 84px 1fr; gap: 10px; align-items: center; }
   .card .row b { color: var(--text); }
   .meter { height: 4px; border-radius: 4px; background: var(--s3); overflow: hidden; } .meter i { display: block; height: 100%; background: var(--bar, var(--accent)); transition: width .9s; }
@@ -229,13 +235,13 @@
         <canvas class="walker" id="walker" aria-label="Mascot"></canvas>
         <div class="bars" id="bars"><div class="bar b1"><i id="fill1"></i></div><div class="bar b5"><i id="fill5"></i><i class="ghost" id="ghost5"></i></div></div>
         <div class="card" id="card" role="status">
-          <div class="head"><span><span lang="en">Claude usage</span><span lang="zh">Claude 用量</span><span id="pin"></span></span><span>⚙</span></div>
+          <div class="head"><span><span lang="en">Claude usage</span><span lang="zh">Claude 用量</span><span id="pin"></span></span><span class="card-actions"><span id="card-gear">⚙ <span lang="en">Settings</span><span lang="zh">设置</span></span><span id="card-close" hidden>✕</span></span></div>
           <div class="row"><b>5h</b><span class="meter"><i id="m5"></i></span><span id="u5"></span><span class="reset" id="r5"></span></div>
           <div class="row"><b>1w</b><span class="meter"><i id="m1"></i></span><span id="u1"></span><span class="reset" id="r1"></span></div>
           <div class="pace" id="pace"></div>
         </div>
         <div class="composer"><span lang="en">Reply to Claude…</span><span lang="zh">回复 Claude…</span><span class="send"></span></div>
-        <div class="hint-tag"><span><kbd>hover</kbd> <span lang="en">the bars</span><span lang="zh">用量条</span></span><span><kbd>click</kbd> <span lang="en">poke</span><span lang="zh">戳一下</span></span><span><kbd>rub</kbd> <span lang="en">pet</span><span lang="zh">摸摸</span></span><span><kbd>double-click</kbd> <span lang="en">settings</span><span lang="zh">设置</span></span></div>
+        <div class="hint-tag"><span><kbd>hover</kbd> <span lang="en">the bars</span><span lang="zh">用量条</span></span><span><kbd>click</kbd> <span lang="en">keep it open</span><span lang="zh">固定打开</span></span><span><kbd>⚙</kbd> <span lang="en">settings</span><span lang="zh">设置</span></span><span><kbd>rub</kbd> <span lang="en">pet</span><span lang="zh">摸摸</span></span></div>
       </div>
     </div>
   </div>
@@ -295,9 +301,9 @@
     <div class="feature reveal"><div class="icon">▁</div><h3><span lang="en">Two bars, zero clutter</span><span lang="zh">两条细线，零干扰</span></h3><p><span lang="en">5-hour and weekly windows along the top edge, tapering softly into the corners.</span><span lang="zh">5 小时与每周两个周期沿上沿排开，两端柔和收细，融入圆角。</span></p></div>
     <div class="feature reveal"><div class="icon">◐</div><h3><span lang="en">Your colors</span><span lang="zh">配色随你选</span></h3><p><span lang="en">Orange by default. Auto follows Claude's light, dark and custom themes. Blue and Mono too.</span><span lang="zh">默认橙色。"自动"跟随 Claude 的浅色、深色和自定义主题；还有蓝色和单色。</span></p></div>
     <div class="feature reveal"><div class="icon">⚡</div><h3><span lang="en">Sees the wall coming</span><span lang="zh">提前看见撞墙</span></h3><p><span lang="en">A pace forecast: "runs out ~14:20 at this pace, 40m early", a ghost on the bar showing where you'll be at reset, and one heads-up toast.</span><span lang="zh">节奏预测："照这个速度约 14:20 用完，比重置早 40 分"，用量条上的虚影显示到重置时会用到哪，快撞墙时提醒一次。</span></p></div>
-    <div class="feature reveal"><div class="icon">⌖</div><h3><span lang="en">Hover, click, pin</span><span lang="zh">悬停、点击、固定</span></h3><p><span lang="en">Exact percentages and reset times on hover. Click to pin while you plan your next prompt.</span><span lang="zh">悬停看精确百分比和重置时间，点击固定，方便规划下一条提问。</span></p></div>
+    <div class="feature reveal"><div class="icon">⌖</div><h3><span lang="en">Hover to peek, click to keep</span><span lang="zh">悬停看，点击留</span></h3><p><span lang="en">Exact percentages and reset times on hover. One click on the mascot or the bars keeps the card open; ✕ or another click closes it.</span><span lang="zh">悬停看精确百分比和重置时间。点一下吉祥物或用量条，卡片就留着；点 ✕ 或再点一下关掉。</span></p></div>
     <div class="feature reveal"><div class="icon">⏱</div><h3><span lang="en">Readable resets</span><span lang="zh">好读的重置时间</span></h3><p><span lang="en">"resets in 29 min", or "resets Thu 12/3 23:00" beyond a day. English or Chinese.</span><span lang="zh">"29 分钟后重置"，超过一天显示"12/3 周四 23:00 重置"。中英文都有。</span></p></div>
-    <div class="feature reveal"><div class="icon">⚙</div><h3><span lang="en">Settings where you are</span><span lang="zh">设置就在手边</span></h3><p><span lang="en">Hover the bars and click ⚙ Settings, double-click the mascot, right-click → Glowbar settings, or run /glowbar.</span><span lang="zh">悬停用量条后点 ⚙ 设置、双击吉祥物、右键 → Glowbar 设置，或输入 /glowbar。</span></p></div>
+    <div class="feature reveal"><div class="icon">⚙</div><h3><span lang="en">Settings where you are</span><span lang="zh">设置就在手边</span></h3><p><span lang="en">⚙ Settings on the usage card turns it into settings, in the same place. /glowbar and right-click → Glowbar settings open that same card.</span><span lang="zh">点用量卡片上的 ⚙ 设置，卡片原地变成设置。输入 /glowbar 或右键 → Glowbar 设置，打开的也是这张卡片。</span></p></div>
   </div>
 </section>
 
@@ -371,7 +377,7 @@
     <div class="eyebrow">FAQ</div>
     <h2><span lang="en">Questions</span><span lang="zh">常见问题</span></h2>
     <details><summary><span lang="en">Where do the numbers come from?</span><span lang="zh">数字从哪来？</span></summary><p><span lang="en">From the rate-limit report Claude Code already receives with each session, read through the Claude Code plugin API. Nothing is estimated from tokens.</span><span lang="zh">来自 Claude Code 每个会话本来就会收到的额度报告，通过 Claude Code 插件接口读取，不是按 token 估算的。</span></p></details>
-    <details><summary><span lang="en">How do I open settings?</span><span lang="zh">怎么打开设置？</span></summary><p><span lang="en">Hover the bars and click ⚙ Settings on the usage card, double-click the mascot, right-click and choose Glowbar settings, or run /glowbar.</span><span lang="zh">悬停用量条后点卡片上的 ⚙ 设置、双击吉祥物、右键选"Glowbar 设置"，或输入 /glowbar。</span></p></details>
+    <details><summary><span lang="en">How do I open settings?</span><span lang="zh">怎么打开设置？</span></summary><p><span lang="en">Click the mascot (or hover the bars), then ⚙ Settings on the card. /glowbar and right-click → Glowbar settings open the same card. ‹ Usage goes back, ✕ closes. If the window is too small for the card, /glowbar opens a side pane instead.</span><span lang="zh">点一下吉祥物（或悬停用量条），再点卡片上的 ⚙ 设置。输入 /glowbar 或右键选"Glowbar 设置"打开的是同一张卡片。‹ 用量 返回，✕ 关闭。窗口太小放不下卡片时，/glowbar 会改在侧边面板打开。</span></p></details>
     <details><summary><span lang="en">Does it work in the terminal?</span><span lang="zh">终端版能用吗？</span></summary><p><span lang="en">The bars are drawn by the desktop app's composer. In the terminal, ask Claude "show my usage" for the same numbers.</span><span lang="zh">用量条由桌面版的输入框绘制。在终端里可以让 Claude "显示我的用量"，得到同样的数字。</span></p></details>
     <details><summary><span lang="en">How do I uninstall?</span><span lang="zh">怎么卸载？</span></summary><p><code>claude plugin uninstall glowbar@glowbar</code></p></details>
   </div>

@@ -41,8 +41,8 @@ type Session = {
   hovering?: boolean;
   // 0 hidden, 1–3 the frames of a card sliding in or out.
   cardStep: number;
-  // A click on the bars keeps the usage card open until the next click.
-  pinned?: boolean;
+  // A click on the mascot, the bars or a peeking card keeps the card open until ✕ or another click.
+  open?: boolean;
   // When you or Claude last did something; the mascot dozes off after a while.
   lastActive: number;
   // Usage samples per window (300, 10080), for the pace forecast.
@@ -52,8 +52,11 @@ type Session = {
   demoStart?: number;
   demoTimer?: Timer;
   onboarded?: boolean;
-  // Settings drawn beside the composer when the desktop doesn't place the pane.
+  // The open card shows settings instead of usage.
   inlineSettings?: boolean;
+  settingsPage: number;
+  // Whether the last frame had room for the card beside the composer.
+  canInline?: boolean;
   diag: string[];
   cardTimer?: Timer;
 };
@@ -81,7 +84,7 @@ async function change($: EngineInterface, session: Session, patch: Partial<Setti
 // Settings open in the desktop app's own pane: never clipped by the space
 // beside the composer, and with native buttons.
 const SETTINGS_PANE = 'glowbar-settings';
-export const VERSION = '2.13.4';
+export const VERSION = '2.14.0';
 
 // A short log of what happened when settings were asked for, in a file anyone
 // can read when something doesn't open.
@@ -92,19 +95,26 @@ function diag($: EngineInterface, session: Session, line: string) {
 }
 
 function showInlineSettings($: EngineInterface, session: Session) {
-  session.pinned = false;
-  session.hovering = false;
+  session.open = true;
   session.inlineSettings = true;
+  session.settingsPage = 0;
   slide($, session, true);
+  $.ui.invalidate('ui.render');
 }
 
-// The desktop places a pane at once only for the person's own command or press,
-// or in a wide window. When it doesn't, show the settings beside the composer.
+function closeCard($: EngineInterface, session: Session) {
+  session.open = false;
+  session.hovering = false;
+  session.inlineSettings = false;
+  slide($, session, false);
+}
+
+// Settings always open in the same card beside the composer, wherever they are
+// asked for. Only when the window has no room for it does /glowbar or the menu
+// fall back to the desktop's pane.
 async function openSettings($: EngineInterface, session: Session, source: string) {
   diag($, session, `settings requested from ${source}`);
-  // A pointer on the mascot or the card's gear is right beside the composer:
-  // open the card there, no pane involved.
-  if (source === 'mascot' || source === 'gear') {
+  if (session.canInline !== false) {
     showInlineSettings($, session);
     return false;
   }
@@ -309,12 +319,13 @@ async function start($: EngineInterface, session: Session) {
     diag($, session, `Glowbar ${VERSION} started`);
     await update($, display, current => ({ ...current, now }));
     schedule($, session);
-    // Say once, the first time Glowbar runs, where its settings are.
-    if (!(await $.store.get('onboarded').catch(() => true))) {
+    // Say once how Glowbar works. The key changed in 2.14, when one click
+    // replaced the double click, so people who learned the old way hear it too.
+    if (!(await $.store.get('onboarded-2.14').catch(() => true))) {
       const zh = resolveLanguage(session.settings.language) === 'zh';
-      $.ui.toast(zh ? 'Glowbar 已就绪：悬停用量条看详情，双击吉祥物打开设置，输入 /glowbar demo 看演示。'
-        : 'Glowbar is ready: hover the bars for details, double-click the mascot for settings, try /glowbar demo.');
-      await $.store.set('onboarded', true).catch(() => undefined);
+      $.ui.toast(zh ? 'Glowbar：鼠标放在用量条上看详情，点一下吉祥物或用量条固定打开，里面有 ⚙ 设置。'
+        : 'Glowbar: hover the bars for details, click the mascot or the bars to keep it open, then ⚙ Settings.');
+      await $.store.set('onboarded-2.14', true).catch(() => undefined);
     }
     session.clockTimer = $.clock.every(30_000, async () => {
       const now = await $.clock.now();
@@ -331,7 +342,7 @@ async function start($: EngineInterface, session: Session) {
 export const register: Register = (on, options) => {
   const edgeOffset = bounded(options.edgeOffset, -0.025, -0.05, 0.25);
   const session: Session = {
-    active: false, starting: false, closed: false, pending: false, settings: seed(options), cardStep: 0, lastActive: 0, history: {}, diag: [],
+    active: false, starting: false, closed: false, pending: false, settings: seed(options), cardStep: 0, settingsPage: 0, lastActive: 0, history: {}, diag: [],
   };
 
   on('session.start', async ($, e, next) => {
@@ -385,7 +396,8 @@ export const register: Register = (on, options) => {
     const zh = resolveLanguage(session.settings.language) === 'zh';
     if (e.args.trim() === 'demo') {
       session.demoStart = await $.clock.now();
-      session.pinned = false;
+      session.open = false;
+      session.inlineSettings = false;
       session.demoTimer?.cancel();
       session.demoTimer = $.clock.every(150, async () => {
         const now = await $.clock.now();
@@ -402,8 +414,8 @@ export const register: Register = (on, options) => {
     }
     const placed = await openSettings($, session, 'command');
     return { text: zh
-      ? `Glowbar ${VERSION}：${placed ? '已打开设置面板。' : '已在输入框上方打开设置卡片。'}`
-      : `Glowbar ${VERSION}: ${placed ? 'opened the settings pane.' : 'opened the settings card above the prompt.'}` };
+      ? `Glowbar ${VERSION}：${placed ? '窗口太小，已在侧边面板打开设置。' : '已在输入框右上方打开设置。'}`
+      : `Glowbar ${VERSION}: ${placed ? 'the window is small, so settings opened in a side pane.' : 'opened settings above the prompt, on the right.'}` };
   });
 
   // A row in the desktop app's right-click menu, wherever the person right-clicks.
@@ -425,9 +437,26 @@ export const register: Register = (on, options) => {
       await change($, session, patch);
       return {};
     }
-    if (session.active && e.surface === 'desktop' && e.data === 'glowbar:pin') {
-      session.pinned = !session.pinned;
-      slide($, session, session.pinned || Boolean(session.hovering));
+    // One click on the mascot, the bars or a peeking card: open or close the card.
+    if (session.active && e.surface === 'desktop' && (e.data === 'glowbar:toggle' || e.data === 'glowbar:pin')) {
+      if (session.open) {
+        closeCard($, session);
+      } else {
+        session.open = true;
+        session.inlineSettings = false;
+        slide($, session, true);
+        $.ui.invalidate('ui.render');
+      }
+      return {};
+    }
+    if (session.active && e.surface === 'desktop' && e.data === 'glowbar:back') {
+      session.inlineSettings = false;
+      $.ui.invalidate('ui.render');
+      return {};
+    }
+    if (session.active && e.surface === 'desktop' && typeof e.data === 'string' && e.data.startsWith('glowbar:page:')) {
+      session.settingsPage = Math.max(0, Number(e.data.slice('glowbar:page:'.length)) || 0);
+      $.ui.invalidate('ui.render');
       return {};
     }
     if (session.active && e.surface === 'desktop' && typeof e.data === 'string' && e.data.startsWith('glowbar:settings:')) {
@@ -438,9 +467,8 @@ export const register: Register = (on, options) => {
       diag($, session, `click ${e.data.slice('glowbar:click:'.length)}`);
       return {};
     }
-    if (session.active && e.surface === 'desktop' && e.data === 'glowbar:settings-close') {
-      session.inlineSettings = false;
-      slide($, session, false);
+    if (session.active && e.surface === 'desktop' && (e.data === 'glowbar:settings-close' || e.data === 'glowbar:close')) {
+      closeCard($, session);
       return {};
     }
     const entered = e.data === 'glowbar:enter';
@@ -454,7 +482,7 @@ export const register: Register = (on, options) => {
     session.hoverTimer = $.clock.after(entered ? 200 : 450, () => {
       session.hoverTimer = undefined;
       session.hovering = entered;
-      if (!session.pinned) slide($, session, entered);
+      if (!session.open) slide($, session, entered);
     });
     return {};
   });
@@ -610,15 +638,19 @@ export const register: Register = (on, options) => {
         { label: 'English', value: 'en', active: settings.language === 'en' }] },
     ];
     const inlineBottom = usageBottom;
-    const inlineWidth = Math.min(46, width - mascotWidth - 0.4);
+    const inlineWidth = Math.min(48, width - mascotWidth - 0.4);
     const room = floatRows - inlineBottom - 0.6;
+    // Rows that don't fit go on a second page of the same card, never out of reach.
     const fitRows = Math.max(2, Math.min(allRows.length, Math.floor((room - 0.4) / 1.0) - 1));
-    const inlineRows = allRows.slice(0, fitRows);
-    const inlinePitch = Math.max(1, Math.min(1.25, (room - 0.4) / (inlineRows.length + 1)));
-    const inlineHeight = (inlineRows.length + 1) * inlinePitch + 0.4;
-    const inlineTitle = inlineRows.length < allRows.length
-      ? `Glowbar · ${t.settings} · ${resolveLanguage(settings.language) === 'zh' ? '更多见 /glowbar' : 'more: /glowbar'}`
-      : `Glowbar · ${t.settings}`;
+    const pages = Math.ceil(allRows.length / fitRows);
+    const page = Math.min(session.settingsPage, pages - 1);
+    const inlineRows = allRows.slice(page * fitRows, (page + 1) * fitRows);
+    // Every page keeps the height of the first, so the card doesn't jump.
+    const pageRows = Math.min(fitRows, allRows.length);
+    const inlinePitch = Math.max(1, Math.min(1.25, (room - 0.4) / (pageRows + 1)));
+    const inlineHeight = (pageRows + 1) * inlinePitch + 0.4;
+    const inlineTitle = `Glowbar ${t.settings}`;
+    session.canInline = canShowUsage && inlineWidth >= 30;
 
     return (
       <Box width={0} height={0}>
@@ -671,9 +703,9 @@ export const register: Register = (on, options) => {
         {cardShown && !session.inlineSettings && canShowUsage && (
           <Box key="usage-details" position="absolute" anchor="above" bottom={usageBottom - (demo?.card ? 0 : rise)}
             right={usageRight} width={usageWidth} height={usageHeight} backgroundColor={palette.card}
-            borderStyle="round" borderColor={demo?.card ? palette.border[3] : cardBorder} paddingX={1} paddingY={0.15}>
+            borderStyle="round" borderColor={demo?.card || session.open ? palette.border[3] : cardBorder} paddingX={1} paddingY={0.15}>
             <Client key="usage-card" module="./usage-card.ts" width={usageWidth - 2} height={4}
-              props={{ rows: usageRows, palette, width: usageWidth - 2, pinned: Boolean(session.pinned), title: t.usageTitle, pace: paceLine, settingsLabel: t.settings }} />
+              props={{ rows: usageRows, palette, width: usageWidth - 2, open: Boolean(session.open), title: t.usageTitle, pace: paceLine, settingsLabel: t.settings, hint: t.hint }} />
           </Box>
         )}
         {session.inlineSettings && cardShown && inlineWidth >= 30 && (
@@ -681,7 +713,7 @@ export const register: Register = (on, options) => {
             right={usageRight} width={inlineWidth} height={inlineHeight} backgroundColor={palette.card}
             borderStyle="round" borderColor={cardBorder} paddingX={1} paddingY={0.2}>
             <Client key="settings-card" module="./settings-card.ts" width={inlineWidth - 2} height={inlineHeight - 0.4}
-              props={{ title: inlineTitle, rows: inlineRows, pitch: inlinePitch, width: inlineWidth - 2, palette }} />
+              props={{ title: inlineTitle, rows: inlineRows, pitch: inlinePitch, width: inlineWidth - 2, palette, back: t.back, page, pages }} />
           </Box>
         )}
       </Box>

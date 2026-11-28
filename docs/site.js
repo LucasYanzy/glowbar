@@ -86,9 +86,11 @@
       const early = Math.round(resetIn - runout);
       pace.className = 'pace warn';
       pace.style.color = tone(100);
-      pace.textContent = zh ? `⚠ 5h · 照这个速度约 ${at} 用完，比重置早 ${early} 分` : `⚠ 5h · runs out ~${at} at this pace, ${early}m early`;
+      pace.textContent = zh ? `⚠ 5h · 预计 ${at} 用完，比重置早 ${early} 分` : `⚠ 5h · runs out ~${at}, ${early}m early`;
     } else { pace.className = 'pace'; pace.textContent = zh ? '5h · 照这个速度，撑得到重置 ✓' : '5h · on pace to last until reset ✓'; }
-    $('pin').textContent = state.pinned ? ' · 📌' : '';
+    // Like the plugin: a peeking card says how to keep it; a kept card shows ✕.
+    $('pin').textContent = state.pinned ? '' : (zh ? ' · 点击固定' : ' · click to keep open');
+    $('card-close').hidden = !state.pinned;
     $('card').classList.toggle('show', state.hovering || state.pinned);
   };
 
@@ -153,6 +155,12 @@
   bars.addEventListener('mouseleave', () => { setTimeout(() => { if (!$('card').matches(':hover')) { state.hovering = false; render(); } }, 450); });
   $('card').addEventListener('mouseleave', () => { state.hovering = false; render(); });
   bars.addEventListener('click', () => { state.pinned = !state.pinned; render(); });
+  $('card').addEventListener('click', e => {
+    if (e.target.closest('#card-close')) { state.pinned = false; state.hovering = false; }
+    else if (e.target.closest('#card-gear')) { $('settings-sim').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+    else if (!state.pinned) state.pinned = true;
+    render();
+  });
 
   // Pointer on the walker: eyes follow, a click on the crab pokes it, rubbing pets it.
   const pointerCell = e => {
@@ -167,14 +175,12 @@
     walker.style.cursor = hero.hovered ? 'pointer' : 'default';
   });
   walker.addEventListener('mouseleave', () => { hero.hovered = false; });
-  walker.addEventListener('click', e => { if (overCrab(pointerCell(e))) hero.poke(); });
-  // A double click opens settings in the plugin; here it lights up the settings controls.
-  walker.addEventListener('dblclick', e => {
+  // One click on the crab pokes it and keeps the card open (or closes it), as in the plugin.
+  walker.addEventListener('click', e => {
     if (!overCrab(pointerCell(e))) return;
-    const controls = $('controls');
-    controls.classList.add('flash');
-    setTimeout(() => controls.classList.remove('flash'), 1200);
-    $('settings-sim').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    hero.poke();
+    state.pinned = !state.pinned;
+    render();
   });
 
   // ---- Platform minis and mascot cards -----------------------------------

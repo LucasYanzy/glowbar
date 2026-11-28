@@ -160,17 +160,10 @@ export function mascot(draw: (ctx: DrawContext) => Rect[]): ClientModule<MascotP
         return;
       }
       if (event.type === 'up') {
-        // Two clicks close together open settings; one is a poke.
-        // Real time, not animation frames: frames stop while motion rests.
-        const at = Date.now();
-        const gap = at - current.lastUp;
-        surface.post(`glowbar:click:mascot:${gap > 99_999 ? 'first' : gap}`);
-        if (gap <= 450) {
-          surface.setState({ ...current, lastUp: 0, reaction: null });
-          surface.post('glowbar:settings:mascot');
-          return;
-        }
-        const next = { ...current, lastUp: at, action: null };
+        // One click opens or closes the usage card, and the mascot reacts to the poke.
+        surface.post('glowbar:click:mascot');
+        surface.post('glowbar:toggle');
+        const next = { ...current, lastUp: Date.now(), action: null };
         next.reaction = pick(next, REACTIONS);
         next.reactionAt = current.frame;
         surface.setState(next);

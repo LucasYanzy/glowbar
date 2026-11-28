@@ -1,8 +1,9 @@
 import type { ClientModule } from 'claude-code';
 import type { Palette } from './palette';
 
-// The usage card: one row per window and a ⚙ that opens settings. A Client so
-// the card itself is clickable; BesidePrompt cells draw no Buttons.
+// The usage card: one row per window, a labelled ⚙ for settings and, once the
+// card is kept open, a ✕. Hovering shows it; clicking it keeps it open. A Client
+// so the card itself is clickable; BesidePrompt cells draw no Buttons.
 
 export type UsageRow = {
   label: string;      // 5h, 1w
@@ -12,33 +13,50 @@ export type UsageRow = {
   reset: string;
 };
 export type PaceLine = { text: string; tone: 'warn' | 'ok' | 'muted' };
-type CardProps = { rows: UsageRow[]; palette: Palette; width: number; pinned: boolean; title: string; pace?: PaceLine; settingsLabel: string };
+type CardProps = {
+  rows: UsageRow[]; palette: Palette; width: number; open: boolean; title: string; pace?: PaceLine;
+  settingsLabel: string; hint: string;
+};
+type Hover = 'gear' | 'close' | null;
+
+export const columnsOf = (text: string) => [...text].reduce((n, ch) => n + ((ch.codePointAt(0) ?? 0) >= 0x2e80 ? 2 : 1), 0);
 
 const meterFor = (width: number) => (width >= 44 ? 10 : 6);
 
-const usageCard: ClientModule<CardProps, boolean> = ({ rows, palette, width, pinned, title, pace, settingsLabel }, surface) => {
+const usageCard: ClientModule<CardProps, Hover> = ({ rows, palette, width, open, title, pace, settingsLabel, hint }, surface) => {
   const { Box, Text } = surface.elements;
-  const gearHovered = surface.state ?? false;
-  // A labelled button, not a bare gear: easy to see and to hit.
-  const gearWidth = [...settingsLabel].reduce((n, ch) => n + ((ch.codePointAt(0) ?? 0) >= 0x2e80 ? 2 : 1), 0) + 4;
-  const gearX = width - gearWidth;
+  const hovered = surface.state ?? null;
+  // Labelled buttons, not bare icons: easy to see and to hit.
+  const closeWidth = open ? 3 : 0;
+  const closeX = width - closeWidth;
+  const gearWidth = columnsOf(settingsLabel) + 4;
+  const gearX = closeX - gearWidth - (open ? 0.5 : 0);
   surface.onPointer(event => {
     const x = event.fine?.x ?? event.x + 0.5;
     const y = event.fine?.y ?? event.y + 0.5;
-    const onGear = event.type !== 'leave' && x >= gearX && y < 1;
-    if (onGear !== gearHovered) surface.setState(onGear);
-    if (event.type === 'up') surface.post(onGear ? 'glowbar:settings:gear' : 'glowbar:pin');
+    const over: Hover = event.type === 'leave' || y >= 1 ? null
+      : open && x >= closeX ? 'close' : x >= gearX && x < gearX + gearWidth ? 'gear' : null;
+    if (over !== hovered) surface.setState(over);
+    if (event.type === 'up') {
+      if (over === 'gear') surface.post('glowbar:settings:gear');
+      else if (over === 'close') surface.post('glowbar:close');
+      // Anywhere else on a peeking card keeps it open.
+      else if (!open) surface.post('glowbar:toggle');
+    }
     if (event.type === 'enter') surface.post('glowbar:enter');
     if (event.type === 'leave') surface.post('glowbar:leave');
   });
   const meter = meterFor(width);
   const children = [
     Box({ key: 'title', position: 'absolute', left: 0, top: 0, width: gearX - 1, height: 1, children: [
-      Text({ color: palette.muted, wrap: 'truncate', children: pinned ? `${title} · 📌` : title }),
+      Text({ color: palette.muted, wrap: 'truncate', children: open ? title : `${title} · ${hint}` }),
     ] }),
     Box({ key: 'gear', position: 'absolute', left: gearX, top: 0, width: gearWidth, height: 1, justifyContent: 'center',
-      backgroundColor: gearHovered ? palette.chipActive : palette.chip,
-      children: [Text({ color: gearHovered ? palette.chipActiveText : palette.text, bold: gearHovered, children: `⚙ ${settingsLabel}` })] }),
+      backgroundColor: hovered === 'gear' ? palette.chipActive : palette.chip,
+      children: [Text({ color: hovered === 'gear' ? palette.chipActiveText : palette.text, bold: hovered === 'gear', children: `⚙ ${settingsLabel}` })] }),
+    ...(open ? [Box({ key: 'close', position: 'absolute', left: closeX, top: 0, width: closeWidth, height: 1, justifyContent: 'center',
+      backgroundColor: hovered === 'close' ? palette.chipHover : undefined,
+      children: [Text({ color: hovered === 'close' ? palette.text : palette.dim, children: '✕' })] })] : []),
   ];
   rows.forEach((row, index) => {
     const top = index + 1;
