@@ -45,7 +45,7 @@ type State = {
   x: number;                  // sprite's left edge inside the region
   reaction: Reaction | null;
   reactionAt: number;
-  lastUp: number;             // frame of the last click, for double clicks
+  lastUp: number;             // wall-clock ms of the last click, for double clicks
   strokes: number;            // pointer direction changes while hovering
   strokeDir: number;
   strokeAt: number;
@@ -81,7 +81,7 @@ const latest = new WeakMap<object, MascotProps>();
 export function fresh(): State {
   return {
     frame: 0, hovered: false, pointer: 0.5, action: null, actionAt: 0, actionEnd: 0, nextAt: 12, dir: 1,
-    x: HOME_X, reaction: null, reactionAt: 0, lastUp: -99, strokes: 0, strokeDir: 0, strokeAt: 0,
+    x: HOME_X, reaction: null, reactionAt: 0, lastUp: 0, strokes: 0, strokeDir: 0, strokeAt: 0,
     seed: (Math.random() * 2 ** 31) | 0,
   };
 }
@@ -161,12 +161,16 @@ export function mascot(draw: (ctx: DrawContext) => Rect[]): ClientModule<MascotP
       }
       if (event.type === 'up') {
         // Two clicks close together open settings; one is a poke.
-        if (current.frame - current.lastUp <= 3) {
-          surface.setState({ ...current, lastUp: -99, reaction: null });
+        // Real time, not animation frames: frames stop while motion rests.
+        const at = Date.now();
+        const gap = at - current.lastUp;
+        surface.post(`glowbar:click:mascot:${gap > 99_999 ? 'first' : gap}`);
+        if (gap <= 450) {
+          surface.setState({ ...current, lastUp: 0, reaction: null });
           surface.post('glowbar:settings:mascot');
           return;
         }
-        const next = { ...current, lastUp: current.frame, action: null };
+        const next = { ...current, lastUp: at, action: null };
         next.reaction = pick(next, REACTIONS);
         next.reactionAt = current.frame;
         surface.setState(next);

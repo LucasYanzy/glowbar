@@ -250,7 +250,7 @@ test('when the desktop does not place the pane, settings appear beside the compo
   for (const floatRows of [8, 12, 20]) {
     const ui = await $.ui.mount({ ...prompt, props: { ...prompt.props, floatRows } });
     const reply = await $.command.run({ command: 'glowbar', args: '' } as never);
-    expect(reply.text).toContain('2.13.3');
+    expect(reply.text).toContain('2.13.4');
     expect(reply.text).toContain('settings card');
     await clock.advance(200);
     const card = (await ui.find({ key: 'settings' }))?.props as { bottom: number; height: number } | undefined;

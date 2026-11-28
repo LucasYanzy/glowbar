@@ -81,7 +81,7 @@ async function change($: EngineInterface, session: Session, patch: Partial<Setti
 // Settings open in the desktop app's own pane: never clipped by the space
 // beside the composer, and with native buttons.
 const SETTINGS_PANE = 'glowbar-settings';
-export const VERSION = '2.13.3';
+export const VERSION = '2.13.4';
 
 // A short log of what happened when settings were asked for, in a file anyone
 // can read when something doesn't open.
@@ -434,6 +434,10 @@ export const register: Register = (on, options) => {
       await openSettings($, session, e.data.slice('glowbar:settings:'.length));
       return {};
     }
+    if (typeof e.data === 'string' && e.data.startsWith('glowbar:click:')) {
+      diag($, session, `click ${e.data.slice('glowbar:click:'.length)}`);
+      return {};
+    }
     if (session.active && e.surface === 'desktop' && e.data === 'glowbar:settings-close') {
       session.inlineSettings = false;
       slide($, session, false);
@@ -669,7 +673,7 @@ export const register: Register = (on, options) => {
             right={usageRight} width={usageWidth} height={usageHeight} backgroundColor={palette.card}
             borderStyle="round" borderColor={demo?.card ? palette.border[3] : cardBorder} paddingX={1} paddingY={0.15}>
             <Client key="usage-card" module="./usage-card.ts" width={usageWidth - 2} height={4}
-              props={{ rows: usageRows, palette, width: usageWidth - 2, pinned: Boolean(session.pinned), title: t.usageTitle, pace: paceLine }} />
+              props={{ rows: usageRows, palette, width: usageWidth - 2, pinned: Boolean(session.pinned), title: t.usageTitle, pace: paceLine, settingsLabel: t.settings }} />
           </Box>
         )}
         {session.inlineSettings && cardShown && inlineWidth >= 30 && (

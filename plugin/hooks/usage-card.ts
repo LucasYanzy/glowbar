@@ -12,14 +12,16 @@ export type UsageRow = {
   reset: string;
 };
 export type PaceLine = { text: string; tone: 'warn' | 'ok' | 'muted' };
-type CardProps = { rows: UsageRow[]; palette: Palette; width: number; pinned: boolean; title: string; pace?: PaceLine };
+type CardProps = { rows: UsageRow[]; palette: Palette; width: number; pinned: boolean; title: string; pace?: PaceLine; settingsLabel: string };
 
 const meterFor = (width: number) => (width >= 44 ? 10 : 6);
 
-const usageCard: ClientModule<CardProps, boolean> = ({ rows, palette, width, pinned, title, pace }, surface) => {
+const usageCard: ClientModule<CardProps, boolean> = ({ rows, palette, width, pinned, title, pace, settingsLabel }, surface) => {
   const { Box, Text } = surface.elements;
   const gearHovered = surface.state ?? false;
-  const gearX = width - 3;
+  // A labelled button, not a bare gear: easy to see and to hit.
+  const gearWidth = [...settingsLabel].reduce((n, ch) => n + ((ch.codePointAt(0) ?? 0) >= 0x2e80 ? 2 : 1), 0) + 4;
+  const gearX = width - gearWidth;
   surface.onPointer(event => {
     const x = event.fine?.x ?? event.x + 0.5;
     const y = event.fine?.y ?? event.y + 0.5;
@@ -34,9 +36,9 @@ const usageCard: ClientModule<CardProps, boolean> = ({ rows, palette, width, pin
     Box({ key: 'title', position: 'absolute', left: 0, top: 0, width: gearX - 1, height: 1, children: [
       Text({ color: palette.muted, wrap: 'truncate', children: pinned ? `${title} · 📌` : title }),
     ] }),
-    Box({ key: 'gear', position: 'absolute', left: gearX, top: 0, width: 3, height: 1, justifyContent: 'center',
-      backgroundColor: gearHovered ? palette.chipHover : undefined,
-      children: [Text({ color: gearHovered ? palette.text : palette.dim, children: '⚙' })] }),
+    Box({ key: 'gear', position: 'absolute', left: gearX, top: 0, width: gearWidth, height: 1, justifyContent: 'center',
+      backgroundColor: gearHovered ? palette.chipActive : palette.chip,
+      children: [Text({ color: gearHovered ? palette.chipActiveText : palette.text, bold: gearHovered, children: `⚙ ${settingsLabel}` })] }),
   ];
   rows.forEach((row, index) => {
     const top = index + 1;
