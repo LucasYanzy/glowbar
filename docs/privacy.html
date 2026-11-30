@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glowbar · Privacy</title>
+<style>
+  :root { --bg: #1d1a16; --panel: #2b2621; --line: #423a32; --text: #f8f2eb; --dim: #cdc1b4; --accent: #e0855c;
+    --font: "Inter", ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; --mono: ui-monospace, "SF Mono", Menlo, monospace; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.65 var(--font); -webkit-font-smoothing: antialiased; }
+  main { max-width: 680px; margin: 0 auto; padding: 56px 24px 72px; }
+  h1 { font-size: 30px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 36px 0 8px; }
+  p, li { color: var(--dim); } strong { color: var(--text); }
+  a { color: var(--accent); } code { font-family: var(--mono); font-size: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; color: var(--text); }
+  .date { color: var(--dim); font-size: 14px; margin: 0 0 28px; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 40px 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>Glowbar privacy</h1>
+<p class="date">Last updated 2026-11-29</p>
+<p><strong>Glowbar collects nothing and sends nothing anywhere.</strong> It has no servers, no analytics, no telemetry, and needs no account or API key.</p>
+<h2>What it reads</h2>
+<ul>
+<li>In Claude Code: the 5-hour and weekly usage that Claude Code already reports to plugins.</li>
+<li>In Codex: the same limits, asked from the Codex app already on your computer (it runs <code>codex app-server</code> locally).</li>
+</ul>
+<h2>What it stores</h2>
+<ul>
+<li>Your settings, kept by Claude Code's plugin storage.</li>
+<li>The last usage reading, in <code>~/Library/Application Support/Glowbar/</code>, so the bars show right away.</li>
+<li>A short log of recent clicks on the bars (which control, not what you type) in <code>/tmp/glowbar-debug.log</code>, for troubleshooting.</li>
+</ul>
+<h2>Network</h2>
+<p>Glowbar itself makes no network requests. Claude Code and Codex fetch your limits from their own services as they normally do; Glowbar only reads what they already have.</p>
+<h2>Removing it</h2>
+<p>Uninstall the plugin, then delete <code>~/Library/Application Support/Glowbar</code> if you want the local files gone too.</p>
+<p>Questions: <a href="https://github.com/LucasYanzy/glowbar/issues">open an issue</a>.</p>
+<hr>
+<h1 lang="zh-CN" style="font-size:24px">隐私说明</h1>
+<p lang="zh-CN"><strong>Glowbar 不收集、不上传任何数据。</strong>没有服务器、没有统计、没有遥测，不需要账号或 API 密钥。它显示 Claude Code 本来就提供给插件的用量；Codex 版向本机已安装的 Codex 询问它已有的额度。设置由 Claude Code 的插件存储保存，最近一次用量缓存在 <code>~/Library/Application Support/Glowbar/</code>，点击记录（只记录点了哪个控件）写在 <code>/tmp/glowbar-debug.log</code>。Glowbar 自己不联网。</p>
+<p><a href="./">← Glowbar</a> · <a href="https://github.com/LucasYanzy/glowbar">GitHub</a> · <a href="https://github.com/LucasYanzy/glowbar/blob/main/LICENSE">License (MIT)</a></p>
+</main>
+</body>
+</html>

@@ -2,7 +2,23 @@
   "name": "glowbar",
   "version": "2.15.0",
   "description": "Codex subscription usage and reset times · 查看 Codex 的订阅额度与重置时间。",
+  "author": {
+    "name": "LucasYanzy",
+    "url": "https://github.com/LucasYanzy"
+  },
+  "homepage": "https://lucasyanzy.github.io/glowbar/",
+  "repository": "https://github.com/LucasYanzy/glowbar",
+  "license": "MIT",
+  "keywords": [
+    "usage",
+    "rate-limit",
+    "quota",
+    "codex",
+    "claude-code"
+  ],
   "skills": "./codex-skills/",
+  "mcpServers": "./codex.mcp.json",
+  "requires_local_executor": true,
   "interface": {
     "displayName": "Glowbar",
     "shortDescription": "Codex usage limits · Codex 订阅额度",
@@ -10,8 +26,15 @@
     "category": "Productivity",
     "capabilities": [
       "Read"
+    ],
+    "developerName": "LucasYanzy",
+    "websiteURL": "https://lucasyanzy.github.io/glowbar/",
+    "privacyPolicyURL": "https://lucasyanzy.github.io/glowbar/privacy.html",
+    "termsOfServiceURL": "https://github.com/LucasYanzy/glowbar/blob/main/LICENSE",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png",
+    "screenshots": [
+      "./assets/screenshot.png"
     ]
-  },
-  "mcpServers": "./codex.mcp.json",
-  "requires_local_executor": true
+  }
 }
