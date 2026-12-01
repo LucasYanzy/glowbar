@@ -45,6 +45,15 @@ Then open a new Code session. The bars appear once Claude reports your limits, u
 
 Update with `claude plugin update glowbar@glowbar`; uninstall with `claude plugin uninstall glowbar@glowbar`.
 
+## Tutorial
+
+First time? Here's everything in four steps — Glowbar also says this itself once, as a toast, the first time you open a Code session after installing or updating.
+
+1. **The bars.** Two thin lines sit along the composer's top edge: the 5-hour window below, the weekly one above. Hover either for a card with exact percentages and reset times; click the bars to keep that card open instead of it fading when you move away.
+2. **Settings.** Click the mascot. It opens right beside the composer, every setting on one page, and each choice applies the moment you click it.
+3. **Style.** The first row in settings is **Style** — one tap sets a mascot and a palette together: **Claude**, **Codex**, **Firefly Mono**, or **Minecraft** (which also turns the bars into chunky grass-block tiles and opens a **Character** row for Steve, a spider, an enderman, a zombie, a wolf, a pig or an iron golem). Pick Mascot and Colors separately instead if you'd rather mix and match.
+4. **See it all at once.** Run `/glowbar demo` for a 16-second tour of usage climbing, colors changing and every mascot mood, without waiting for real usage. Run `/glowbar tutorial` any time to get this same walkthrough as text.
+
 ## Settings
 
 Click the mascot. That's it: the settings card opens beside the composer, every setting on one page in a normal-width window, and each choice applies at once. **‹ Usage** shows your usage, **✕** or another click on the mascot closes it. **⚙ Settings** on the usage card, `/glowbar` and right-click → **Glowbar settings** open the same card. In a narrow window settings take two pages (**1/2 ›**); if the window is too small for the card, `/glowbar` opens a side pane. Changes apply at once and are kept across sessions.

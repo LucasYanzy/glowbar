@@ -346,6 +346,15 @@ async function start($: EngineInterface, session: Session) {
         : 'Glowbar: hover the bars for your usage; click the mascot for settings.');
       await $.store.set('onboarded-2.15', true).catch(() => undefined);
     }
+    // 2.16: a one-time note, on first install and once after updating, about
+    // the new Style row and the Minecraft cast — a short tutorial either way.
+    if (!(await $.store.get('onboarded-2.16').catch(() => true))) {
+      const zh = resolveLanguage(session.settings.language) === 'zh';
+      $.ui.toast(zh
+        ? 'Glowbar 2.16：设置里新增"风格"，一键切换 Claude／Codex／萤火虫 Mono／Minecraft；Minecraft 风格下还能换史蒂夫等 7 个角色。点吉祥物打开设置，或输入 /glowbar demo 看效果。'
+        : 'Glowbar 2.16: a new Style row in settings — one tap for Claude, Codex, Firefly Mono or Minecraft (7 characters to pick from). Click the mascot to open settings, or run /glowbar demo to preview.');
+      await $.store.set('onboarded-2.16', true).catch(() => undefined);
+    }
     session.clockTimer = $.clock.every(30_000, async () => {
       const now = await $.clock.now();
       const current = await read($, display);
@@ -431,10 +440,29 @@ export const register: Register = (on, options) => {
       return { text: zh ? 'Glowbar 演示开始（16 秒）：用量从 0 涨到 100%，变色、工作、完成、冒汗、睡觉。'
         : 'Glowbar demo (16 s): usage climbs to 100%, colors change, the mascot works, cheers, sweats and naps.' };
     }
+    if (e.args.trim() === 'tutorial' || e.args.trim() === 'help') {
+      return { text: zh
+        ? [
+          '**Glowbar 教程**',
+          '1. 两条细线贴在输入框上沿：下面是 5 小时额度，上面是每周额度。悬停看精确用量和重置时间；点一下用量条让卡片一直开着。',
+          '2. 点一下吉祥物，直接打开设置——全部设置都在一页里，点哪个立即生效。',
+          '3. 设置里第一行是**风格**：Claude、Codex、萤火虫 Mono、Minecraft，一键换好吉祥物和配色；Minecraft 风格下用量条会变成一格格草方块，还能在"角色"里换史蒂夫、蜘蛛、末影人、僵尸、狼、猪、铁傀儡。',
+          '4. 想看全部效果不用等真实用量变化：输入 `/glowbar demo`。',
+          '随时输入 `/glowbar tutorial` 再看一遍。',
+        ].join('\n')
+        : [
+          '**Glowbar tutorial**',
+          "1. Two thin bars sit along the composer's top edge: the 5-hour window below, the weekly one above. Hover for exact usage and reset times; click the bars to keep the card open.",
+          '2. Click the mascot to open settings right away — everything on one page, each choice applies at once.',
+          '3. The first row is **Style**: Claude, Codex, Firefly Mono or Minecraft, one tap for a mascot and a palette together; the Minecraft style turns the bars into chunky grass-block tiles, and its own Character row lets you pick Steve, a spider, an enderman, a zombie, a wolf, a pig or an iron golem.',
+          '4. See it all without waiting for real usage: run `/glowbar demo`.',
+          'Run `/glowbar tutorial` any time to see this again.',
+        ].join('\n') };
+    }
     const placed = await openSettings($, session, 'command');
     return { text: zh
-      ? `Glowbar ${VERSION}：${placed ? '窗口太小，已在侧边面板打开设置。' : '已在输入框右上方打开设置。'}`
-      : `Glowbar ${VERSION}: ${placed ? 'the window is small, so settings opened in a side pane.' : 'opened settings above the prompt, on the right.'}` };
+      ? `Glowbar ${VERSION}：${placed ? '窗口太小，已在侧边面板打开设置。' : '已在输入框右上方打开设置。'} 第一次用？输入 /glowbar tutorial。`
+      : `Glowbar ${VERSION}: ${placed ? 'the window is small, so settings opened in a side pane.' : 'opened settings above the prompt, on the right.'} New here? Run /glowbar tutorial.` };
   });
 
   // A row in the desktop app's right-click menu, wherever the person right-clicks.
@@ -725,27 +753,23 @@ export const register: Register = (on, options) => {
             return (
               <Box key={`bar-${label}`} position="absolute" anchor="above" bottom={bottom + edgeOffset}
                 right={right} width={width} height={height} padding={0}>
-                {Array.from({ length: tiles }, (_, index) => {
+                {Array.from({ length: tiles }, (_, i) => i).flatMap(index => {
                   const left = index * cell;
                   const lit = Math.max(0, Math.min(tileWidth, filled - left));
                   const ghost = Math.max(0, Math.min(tileWidth, ahead - left) - lit);
                   const trackWidth = Math.max(0, tileWidth - lit - ghost);
-                  return (
-                    <Box key={`${label}-tile-${index}`} position="absolute" top={0} left={left}
-                      width={tileWidth} height={height} padding={0}>
-                      {lit > 0 && (
-                        <Box position="absolute" top={0} left={0} width={lit} height={height} padding={0} backgroundColor={color}>
-                          <Box position="absolute" top={0} left={0} width={lit} height={crust} padding={0} backgroundColor="#8cc63f" />
-                        </Box>
-                      )}
-                      {ghost > 0 && (
-                        <Box position="absolute" top={0} left={lit} width={ghost} height={height} padding={0} backgroundColor={palette.ghost} />
-                      )}
-                      {trackWidth > 0 && (
-                        <Box position="absolute" top={0} left={lit + ghost} width={trackWidth} height={height} padding={0} backgroundColor={empty} />
-                      )}
-                    </Box>
-                  );
+                  return [
+                    ...(lit > 0 ? [
+                      <Box key={`${label}-fill-${index}`} position="absolute" top={0} left={left}
+                        width={lit} height={height} padding={0} backgroundColor={color} />,
+                      <Box key={`${label}-crust-${index}`} position="absolute" top={0} left={left}
+                        width={lit} height={Math.min(crust, height)} padding={0} backgroundColor="#8cc63f" />,
+                    ] : []),
+                    ...(ghost > 0 ? [<Box key={`${label}-ghost-${index}`} position="absolute" top={0} left={left + lit}
+                      width={ghost} height={height} padding={0} backgroundColor={palette.ghost} />] : []),
+                    ...(trackWidth > 0 ? [<Box key={`${label}-track-${index}`} position="absolute" top={0}
+                      left={left + lit + ghost} width={trackWidth} height={height} padding={0} backgroundColor={empty} />] : []),
+                  ];
                 })}
               </Box>
             );
