@@ -13,6 +13,7 @@ import { addSample, forecast, LOOKBACK } from './forecast';
 import type { Forecast, History } from './forecast';
 import type { PaceLine } from './usage-card';
 import type { Settings } from './settings';
+import { blockyBarTiles } from './bar-layout';
 
 const display = atom({ plugin: 'glowbar', key: 'display' } as const, {
   now: 0, claude: waiting,
@@ -745,32 +746,14 @@ export const register: Register = (on, options) => {
           // A ghost from today's fill to where this pace reaches by reset.
           const ahead = used === null || projected[label] === null ? 0 : width * projected[label]! / 100;
           if (blocky) {
-            const gap = Math.min(0.08, height * 0.25);
-            const tiles = Math.max(6, Math.round(width / 0.85));
-            const cell = width / tiles;
-            const tileWidth = cell - gap;
-            const crust = Math.max(0.03, height * 0.3);
+            const tiles = blockyBarTiles({ label, width, height, filled, ahead, fillColor: color, ghostColor: palette.ghost, trackColor: empty });
             return (
               <Box key={`bar-${label}`} position="absolute" anchor="above" bottom={bottom + edgeOffset}
                 right={right} width={width} height={height} padding={0}>
-                {Array.from({ length: tiles }, (_, i) => i).flatMap(index => {
-                  const left = index * cell;
-                  const lit = Math.max(0, Math.min(tileWidth, filled - left));
-                  const ghost = Math.max(0, Math.min(tileWidth, ahead - left) - lit);
-                  const trackWidth = Math.max(0, tileWidth - lit - ghost);
-                  return [
-                    ...(lit > 0 ? [
-                      <Box key={`${label}-fill-${index}`} position="absolute" top={0} left={left}
-                        width={lit} height={height} padding={0} backgroundColor={color} />,
-                      <Box key={`${label}-crust-${index}`} position="absolute" top={0} left={left}
-                        width={lit} height={Math.min(crust, height)} padding={0} backgroundColor="#8cc63f" />,
-                    ] : []),
-                    ...(ghost > 0 ? [<Box key={`${label}-ghost-${index}`} position="absolute" top={0} left={left + lit}
-                      width={ghost} height={height} padding={0} backgroundColor={palette.ghost} />] : []),
-                    ...(trackWidth > 0 ? [<Box key={`${label}-track-${index}`} position="absolute" top={0}
-                      left={left + lit + ghost} width={trackWidth} height={height} padding={0} backgroundColor={empty} />] : []),
-                  ];
-                })}
+                {tiles.map(tile => (
+                  <Box key={tile.key} position="absolute" top={0} left={tile.left}
+                    width={tile.width} height={tile.height} padding={0} backgroundColor={tile.backgroundColor} />
+                ))}
               </Box>
             );
           }
