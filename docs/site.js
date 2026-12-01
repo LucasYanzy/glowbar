@@ -40,6 +40,21 @@
   const palettes = {
     orange: ['#e0855c', '#ed9a6a', '#ffab75'], blue: ['#4f86ec', '#6b9cf5', '#93b8ff'],
     auto: ['var(--accent)', 'var(--accent)', 'var(--accent)'], mono: ['var(--muted)', 'var(--dim)', 'var(--text)'],
+    minecraft: ['#4f8a2e', '#6fae3f', '#8cc63f'],
+  };
+  // One-tap presets, the same four as the plugin: a mascot and a palette
+  // together. The Minecraft cast also swaps the bars for chunky grass tiles.
+  const STYLES = {
+    claude: { mascot: 'crab', palette: 'orange' }, codex: { mascot: 'bot', palette: 'blue' },
+    fireflyMono: { mascot: 'firefly', palette: 'mono' }, minecraft: { mascot: 'steve', palette: 'minecraft' },
+  };
+  const MINECRAFT_CAST = ['steve', 'spider', 'enderman', 'zombie', 'wolf', 'pig', 'golem'];
+  const styleOf = () => {
+    if (state.palette === 'minecraft') return 'minecraft';
+    if (state.mascot === 'bot' && state.palette === 'blue') return 'codex';
+    if (state.mascot === 'firefly' && state.palette === 'mono') return 'fireflyMono';
+    if (state.mascot === 'crab' && state.palette === 'orange') return 'claude';
+    return null;
   };
   const tone = p => palettes[state.palette][p >= 85 ? 2 : p >= 60 ? 1 : 0];
   const resetText = minutes => {
@@ -62,6 +77,8 @@
     $('v5').textContent = `${state.used5}%`; $('s5').value = state.used5;
     $('v1').textContent = `${state.used1}%`; $('s1').value = state.used1;
     document.querySelector('.composer .send').style.background = palettes[state.palette][0];
+    // The Minecraft palette trades the smooth glow for chunky grass tiles.
+    $('bars').classList.toggle('blocky', state.palette === 'minecraft');
     renderChips();
     for (const [k, used, minutes] of [['5', state.used5, 20 + Math.round((100 - state.used5) * 1.6)], ['1', state.used1, 4 * 1440 + 9 * 60]]) {
       $(`m${k}`).style.width = `${used}%`;
@@ -123,21 +140,28 @@
 
   const options = {
     mascot: [['crab', 'Crab', '螃蟹'], ['firefly', 'Firefly', '萤火虫'], ['bot', 'Robot', '机器人'], ['none', 'Hide', '隐藏']],
+    character: [['steve', 'Steve', '史蒂夫'], ['spider', 'Spider', '蜘蛛'], ['enderman', 'Enderman', '末影人'],
+      ['zombie', 'Zombie', '僵尸'], ['wolf', 'Wolf', '狼'], ['pig', 'Pig', '猪'], ['golem', 'Iron Golem', '铁傀儡']],
     size: [['small', 'Small', '小'], ['medium', 'Medium', '中'], ['large', 'Large', '大']],
-    palette: [['orange', 'Orange', '橙'], ['auto', 'Auto', '自动'], ['blue', 'Blue', '蓝'], ['mono', 'Mono', '单色']],
+    palette: [['orange', 'Orange', '橙'], ['auto', 'Auto', '自动'], ['blue', 'Blue', '蓝'], ['mono', 'Mono', '单色'], ['minecraft', 'Minecraft', 'Minecraft']],
     bar: [['thin', 'Thin', '细'], ['medium', 'Medium', '中'], ['thick', 'Thick', '粗']],
   };
   function renderChips() {
+    $('character-row').hidden = !MINECRAFT_CAST.includes(state.mascot);
     for (const holder of document.querySelectorAll('[data-opt]')) {
       const key = holder.dataset.opt;
+      // "character" is just another way to set the mascot, scoped to the Minecraft cast.
+      const target = key === 'character' ? 'mascot' : key;
       holder.replaceChildren(...options[key].map(([value, en, zh]) => {
         const chip = document.createElement('button');
-        chip.className = `chip${state[key] === value ? ' on' : ''}`;
+        chip.className = `chip${state[target] === value ? ' on' : ''}`;
         chip.textContent = lang() === 'zh' ? zh : en;
-        chip.onclick = () => { state[key] = value; if (key === 'mascot' || key === 'size') rebuildHero(); render(); };
+        chip.onclick = () => { state[target] = value; if (target === 'mascot' || key === 'size') rebuildHero(); render(); };
         return chip;
       }));
     }
+    const active = styleOf();
+    for (const b of document.querySelectorAll('[data-style]')) b.classList.toggle('on', b.dataset.style === active);
   }
   $('s5').addEventListener('input', e => { takeOver(); state.used5 = Number(e.target.value); render(); });
   $('s1').addEventListener('input', e => { takeOver(); state.used1 = Number(e.target.value); render(); });
@@ -149,6 +173,14 @@
     });
   }
   $('replay').addEventListener('click', () => { state.auto = true; state.pinned = false; state.hovering = false; react('idle'); story(); });
+  for (const b of document.querySelectorAll('[data-style]')) {
+    b.addEventListener('click', () => {
+      takeOver();
+      const preset = STYLES[b.dataset.style];
+      state.mascot = preset.mascot; state.palette = preset.palette;
+      rebuildHero(); render();
+    });
+  }
 
   const bars = $('bars');
   bars.addEventListener('mouseenter', () => { state.hovering = true; render(); });
