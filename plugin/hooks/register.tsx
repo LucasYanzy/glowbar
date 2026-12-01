@@ -66,15 +66,33 @@ type Session = {
 const patches: Record<string, Partial<Settings>> = {
   'mascot:crab': { mascot: 'crab' }, 'mascot:firefly': { mascot: 'firefly' },
   'mascot:bot': { mascot: 'bot' }, 'mascot:none': { mascot: 'none' },
+  'character:steve': { mascot: 'steve' }, 'character:spider': { mascot: 'spider' },
+  'character:enderman': { mascot: 'enderman' }, 'character:zombie': { mascot: 'zombie' },
+  'character:wolf': { mascot: 'wolf' }, 'character:pig': { mascot: 'pig' }, 'character:golem': { mascot: 'golem' },
   'size:small': { size: 'small' }, 'size:medium': { size: 'medium' }, 'size:large': { size: 'large' },
   'bar:thin': { bar: 'thin' }, 'bar:medium': { bar: 'medium' }, 'bar:thick': { bar: 'thick' },
   'inset:small': { inset: 'small' }, 'inset:medium': { inset: 'medium' }, 'inset:large': { inset: 'large' },
   'theme:auto': { theme: 'auto' }, 'theme:orange': { theme: 'orange' }, 'theme:blue': { theme: 'blue' },
-  'theme:mono': { theme: 'mono' },
+  'theme:mono': { theme: 'mono' }, 'theme:minecraft': { theme: 'minecraft' },
+  // One-tap presets that set a mascot and a palette together. Claude Code,
+  // Codex, a mono firefly, or the Minecraft cast on grass-block bars.
+  'style:claude': { mascot: 'crab', theme: 'orange' }, 'style:codex': { mascot: 'bot', theme: 'blue' },
+  'style:fireflyMono': { mascot: 'firefly', theme: 'mono' }, 'style:minecraft': { mascot: 'steve', theme: 'minecraft' },
   'alerts:on': { alerts: true }, 'alerts:off': { alerts: false },
   'motion:on': { motion: true }, 'motion:off': { motion: false },
   'language:auto': { language: 'auto' }, 'language:zh': { language: 'zh' }, 'language:en': { language: 'en' },
 };
+
+// Which style preset (if any) matches the current mascot + palette, so its
+// chip shows active; a hand-picked combo simply leaves none highlighted.
+function styleOf(settings: Settings): 'claude' | 'codex' | 'fireflyMono' | 'minecraft' | null {
+  if (settings.theme === 'minecraft') return 'minecraft';
+  if (settings.mascot === 'bot' && settings.theme === 'blue') return 'codex';
+  if (settings.mascot === 'firefly' && settings.theme === 'mono') return 'fireflyMono';
+  if (settings.mascot === 'crab' && settings.theme === 'orange') return 'claude';
+  return null;
+}
+const MINECRAFT_CAST = ['steve', 'spider', 'enderman', 'zombie', 'wolf', 'pig', 'golem'] as const;
 
 async function change($: EngineInterface, session: Session, patch: Partial<Settings>) {
   session.settings = { ...session.settings, ...patch };
@@ -85,7 +103,7 @@ async function change($: EngineInterface, session: Session, patch: Partial<Setti
 // Settings open in the desktop app's own pane: never clipped by the space
 // beside the composer, and with native buttons.
 const SETTINGS_PANE = 'glowbar-settings';
-export const VERSION = '2.15.0';
+export const VERSION = '2.16.0';
 
 // A short log of what happened when settings were asked for, in a file anyone
 // can read when something doesn't open.
@@ -507,14 +525,21 @@ export const register: Register = (on, options) => {
     const { settings } = session;
     const t = strings[resolveLanguage(settings.language)];
     type Row = { id: string; title: string; choices: { label: string; value: string; active: boolean }[] };
+    const style = styleOf(settings);
     const rows: Row[] = [
+      { id: 'style', title: t.style, choices: ([['claude', t.styleClaude], ['codex', t.styleCodex],
+        ['fireflyMono', t.styleFireflyMono], ['minecraft', t.styleMinecraft]] as const)
+        .map(([value, label]) => ({ label, value, active: style === value })) },
       { id: 'mascot', title: t.mascot, choices: (['crab', 'firefly', 'bot', 'none'] as const).map(kind => (
         { label: t[kind], value: kind, active: settings.mascot === kind })) },
+      ...(settings.theme === 'minecraft' ? [{ id: 'character', title: t.character, choices: MINECRAFT_CAST.map(kind => (
+        { label: t[kind], value: kind, active: settings.mascot === kind })) }] : []),
       { id: 'size', title: t.size, choices: (['small', 'medium', 'large'] as const).map(size => (
         { label: t[size], value: size, active: settings.size === size })) },
       { id: 'motion', title: t.motion, choices: [
         { label: t.on, value: 'on', active: settings.motion }, { label: t.off, value: 'off', active: !settings.motion }] },
-      { id: 'theme', title: t.theme, choices: ([['orange', t.orange], ['auto', t.themeAuto], ['blue', t.blue], ['mono', t.mono]] as const)
+      { id: 'theme', title: t.theme, choices: ([['orange', t.orange], ['auto', t.themeAuto], ['blue', t.blue],
+        ['mono', t.mono], ['minecraft', t.minecraft]] as const)
         .map(([value, label]) => ({ label, value, active: settings.theme === value })) },
       { id: 'bar', title: t.bar, choices: ([['thin', t.thin], ['medium', t.medium], ['thick', t.thick]] as const)
         .map(([value, label]) => ({ label, value, active: settings.bar === value })) },
@@ -600,6 +625,9 @@ export const register: Register = (on, options) => {
     })();
     const projected: Record<string, number | null> = { '5h': pace5?.atReset ?? null, '1w': pace1?.atReset ?? null };
     const barHeight = thickness[settings.bar];
+    // The Minecraft theme trades the smooth taper for a row of chunky
+    // grass-block tiles, filled left to right like an in-game meter.
+    const blocky = settings.theme === 'minecraft';
     const bars = [
       { duration: 300, label: '5h', used: short, bottom: 0, colors: palette.fill },
       { duration: 10080, label: '1w', used: weekly, bottom: barHeight + 0.065, colors: palette.week },
@@ -631,11 +659,18 @@ export const register: Register = (on, options) => {
       return { label, percent: used, color: colors[tone(used ?? 0)], usage: details.usage, reset: details.reset };
     });
     const mascotProps = { pose, scale, motion, level };
+    const style = styleOf(settings);
     // Settings beside the composer: the most used rows first, as many as fit.
     const allRows: SettingsRow[] = [
+      { id: 'style', title: t.style, choices: ([['claude', t.styleClaude], ['codex', t.styleCodex],
+        ['fireflyMono', t.styleFireflyMono], ['minecraft', t.styleMinecraft]] as const)
+        .map(([value, label]) => ({ label, value, active: style === value })) },
       { id: 'mascot', title: t.mascot, choices: (['crab', 'firefly', 'bot', 'none'] as const).map(kind => (
         { label: t[kind], value: kind, active: settings.mascot === kind })) },
-      { id: 'theme', title: t.theme, choices: ([['orange', t.orange], ['auto', t.themeAuto], ['blue', t.blue], ['mono', t.mono]] as const)
+      ...(settings.theme === 'minecraft' ? [{ id: 'character', title: t.character, choices: MINECRAFT_CAST.map(kind => (
+        { label: t[kind], value: kind, active: settings.mascot === kind })) }] : []),
+      { id: 'theme', title: t.theme, choices: ([['orange', t.orange], ['auto', t.themeAuto], ['blue', t.blue],
+        ['mono', t.mono], ['minecraft', t.minecraft]] as const)
         .map(([value, label]) => ({ label, value, active: settings.theme === value })) },
       { id: 'size', title: t.size, choices: (['small', 'medium', 'large'] as const).map(size => (
         { label: t[size], value: size, active: settings.size === size })) },
@@ -679,6 +714,42 @@ export const register: Register = (on, options) => {
           const color = colors[tone(percent)];
           const height = percent >= 85 ? barHeight + 0.03 : barHeight;
           const empty = used === null ? palette.empty : palette.track;
+          // A ghost from today's fill to where this pace reaches by reset.
+          const ahead = used === null || projected[label] === null ? 0 : width * projected[label]! / 100;
+          if (blocky) {
+            const gap = Math.min(0.08, height * 0.25);
+            const tiles = Math.max(6, Math.round(width / 0.85));
+            const cell = width / tiles;
+            const tileWidth = cell - gap;
+            const crust = Math.max(0.03, height * 0.3);
+            return (
+              <Box key={`bar-${label}`} position="absolute" anchor="above" bottom={bottom + edgeOffset}
+                right={right} width={width} height={height} padding={0}>
+                {Array.from({ length: tiles }, (_, index) => {
+                  const left = index * cell;
+                  const lit = Math.max(0, Math.min(tileWidth, filled - left));
+                  const ghost = Math.max(0, Math.min(tileWidth, ahead - left) - lit);
+                  const trackWidth = Math.max(0, tileWidth - lit - ghost);
+                  return (
+                    <Box key={`${label}-tile-${index}`} position="absolute" top={0} left={left}
+                      width={tileWidth} height={height} padding={0}>
+                      {lit > 0 && (
+                        <Box position="absolute" top={0} left={0} width={lit} height={height} padding={0} backgroundColor={color}>
+                          <Box position="absolute" top={0} left={0} width={lit} height={crust} padding={0} backgroundColor="#8cc63f" />
+                        </Box>
+                      )}
+                      {ghost > 0 && (
+                        <Box position="absolute" top={0} left={lit} width={ghost} height={height} padding={0} backgroundColor={palette.ghost} />
+                      )}
+                      {trackWidth > 0 && (
+                        <Box position="absolute" top={0} left={lit + ghost} width={trackWidth} height={height} padding={0} backgroundColor={empty} />
+                      )}
+                    </Box>
+                  );
+                })}
+              </Box>
+            );
+          }
           return (
             <Box key={`bar-${label}`} position="absolute" anchor="above" bottom={bottom + edgeOffset}
               right={right} width={width} height={height} padding={0}>
@@ -686,8 +757,6 @@ export const register: Register = (on, options) => {
                 const thick = height * taper;
                 const top = (height - thick) / 2;
                 const lit = Math.max(0, Math.min(span, filled - left));
-                // A ghost from today's fill to where this pace reaches by reset.
-                const ahead = used === null || projected[label] === null ? 0 : width * projected[label]! / 100;
                 const ghost = Math.max(0, Math.min(span, ahead - left) - lit);
                 return [
                   ...(lit > 0 ? [<Box key={`${label}-fill-${index}`} position="absolute" top={top} left={left}
@@ -716,6 +785,20 @@ export const register: Register = (on, options) => {
             {settings.mascot === 'firefly' && <Client key="mascot" module="./firefly.ts" width={mascotWidth}
               height={mascotHeight} props={mascotProps} />}
             {settings.mascot === 'bot' && <Client key="mascot" module="./bot.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
+            {settings.mascot === 'steve' && <Client key="mascot" module="./steve.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
+            {settings.mascot === 'spider' && <Client key="mascot" module="./spider.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
+            {settings.mascot === 'enderman' && <Client key="mascot" module="./enderman.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
+            {settings.mascot === 'zombie' && <Client key="mascot" module="./zombie.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
+            {settings.mascot === 'wolf' && <Client key="mascot" module="./wolf.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
+            {settings.mascot === 'pig' && <Client key="mascot" module="./pig.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
+            {settings.mascot === 'golem' && <Client key="mascot" module="./golem.ts" width={mascotWidth}
               height={mascotHeight} props={mascotProps} />}
           </Box>
         )}

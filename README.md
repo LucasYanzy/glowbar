@@ -20,11 +20,12 @@ Hover for exact numbers and reset times. A pixel mascot keeps you company.
 ## Features
 
 - **Two bars, zero clutter.** The 5-hour window sits on the composer's edge and the weekly window just above it. No extra row, nothing covering the conversation. The ends taper softly into the composer's rounded corners.
-- **Your colors.** Orange by default. **Auto** paints with Claude Code's own theme colors, so it follows light, dark and custom themes; Blue and Mono are there too.
+- **Your colors.** Orange by default. **Auto** paints with Claude Code's own theme colors, so it follows light, dark and custom themes; Blue, Mono and Minecraft are there too.
+- **One-tap styles.** **Style** picks a mascot and a palette together: **Claude** (crab, orange), **Codex** (robot, blue), **Firefly Mono** (firefly, mono) or **Minecraft** (the block cast, grass greens). The Minecraft style also swaps the bars for chunky grass-block tiles instead of a smooth glow. Pick the pieces by hand instead, under Mascot and Colors, any time.
 - **Sees the wall coming.** A pace forecast learns how fast each window is filling: the card says "runs out ~14:20 at this pace, 40m early" (or that you're fine until reset), a ghost on the bar shows where you'll be at reset, and one toast warns when the 5-hour window will run out within the hour. Bars also brighten as a window fills and thicken past 85%.
 - **Hover for usage, click the mascot for settings.** Hover the bars for a card with percent used and reset times; click the bars to keep it open. One click on the mascot opens settings right away; ✕ or another click closes them.
 - **Readable resets.** Under a day: "resets in 29 min". Beyond: "resets Thu 12/3 23:00", in your local time. English or Chinese, following your system.
-- **A mascot with a life of its own.** Pick a crab (the default), a firefly or a robot. While idle it does something different every time: blinks, looks around, waves, hops, wanders sideways, dances. It snaps, flutters or scans while Claude works, cheers when a reply lands, sweats near your limit and dozes off after five quiet minutes. The firefly's tail and the robot's antenna light show your 5-hour status. Motion pauses when your system asks for reduced motion and while the window isn't focused.
+- **A mascot with a life of its own.** Pick a crab (the default), a firefly or a robot — or, with the Minecraft style, Steve, a spider, an enderman, a zombie, a wolf, a pig or an iron golem. While idle it does something different every time: blinks, looks around, waves, hops, wanders sideways, dances. It snaps, flutters or scans while Claude works, cheers when a reply lands, sweats near your limit and dozes off after five quiet minutes. The firefly's tail, the robot's antenna, Steve's torch and the iron golem's flower show your 5-hour status. Motion pauses when your system asks for reduced motion and while the window isn't focused.
 - **Play with it.** Its eyes follow your pointer. Each click also pokes it (it hops, spins, blushes or sends hearts); rub back and forth to pet it.
 - **See it all in 16 seconds.** Run `/glowbar demo` to watch usage climb, colors brighten and every mood play out, without waiting for real usage.
 
@@ -50,10 +51,11 @@ Click the mascot. That's it: the settings card opens beside the composer, every 
 
 | Setting | Choices |
 | --- | --- |
-| Mascot | Crab (default) · Firefly · Robot · Hide |
+| Style | Claude (default) · Codex · Firefly Mono · Minecraft — sets a mascot and a palette together |
+| Mascot | Crab (default) · Firefly · Robot · Hide, or — once the Minecraft style is on — Steve · Spider · Enderman · Zombie · Wolf · Pig · Iron Golem |
 | Size | Small · Medium · Large |
 | Motion | On · Off |
-| Colors | Orange (default) · Auto (follows your Claude theme) · Blue · Mono |
+| Colors | Orange (default) · Auto (follows your Claude theme) · Blue · Mono · Minecraft (chunky grass-block bars) |
 | Bars | Thin · Medium · Thick |
 | Ends | How far the bars stop short of the composer's corners |
 | Pace alert | On · Off: one toast when the 5-hour window will run out within the hour |
@@ -96,7 +98,7 @@ Codex's plugin interface can't draw inside its composer yet, so this route uses 
 
 ## How it works
 
-Claude Code reports your rate limits to each session. Glowbar is a Claude Code plugin that reads them through the plugin API (`session.measure`) and draws in the space beside the composer (`BesidePrompt`). The mascots are small pixel sprites drawn with the same API. A bundled MCP server answers "show my usage" with the same numbers, which is handy in the terminal.
+Claude Code reports your rate limits to each session. Glowbar is a Claude Code plugin that reads them through the plugin API (`session.measure`) and draws in the space beside the composer (`BesidePrompt`). The mascots are small pixel sprites drawn with the same API. A bundled MCP server answers "show my usage" with the same numbers, which is handy in the terminal, and serves the usage panel (`server/dashboard.html`, with its own Claude · Codex · Mono · Minecraft style picker) to any MCP client that can render a tool's UI resource — not only Claude Desktop and Codex.
 
 ## Development
 

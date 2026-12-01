@@ -100,6 +100,14 @@
   .bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--bar, var(--accent)); transition: width .9s cubic-bezier(.2,.8,.2,1), background .4s; box-shadow: 0 0 14px var(--bar, var(--accent)), 0 0 4px var(--bar, var(--accent)); }
   .bar.hot { height: 6px; }
   .bar .ghost { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: color-mix(in srgb, var(--bar, var(--accent)) 35%, transparent); transition: left .9s cubic-bezier(.2,.8,.2,1), width .9s cubic-bezier(.2,.8,.2,1); box-shadow: none; }
+  /* Minecraft style: chunky grass-block tiles instead of a smooth glowing bar. */
+  .bars.blocky .bar { border-radius: 0; -webkit-mask: none; mask: none; background: #4b3523; }
+  .bars.blocky .bar i { border-radius: 0; box-shadow: none;
+    background-image: repeating-linear-gradient(90deg, rgba(0,0,0,.35) 0 2px, transparent 2px 11px),
+      linear-gradient(to bottom, rgba(255,255,255,.4) 0 25%, transparent 25% 100%);
+    background-color: var(--bar, var(--accent)); }
+  .bars.blocky .bar .ghost { border-radius: 0; background: repeating-linear-gradient(90deg, rgba(0,0,0,.2) 0 2px, transparent 2px 11px),
+    color-mix(in srgb, var(--bar, var(--accent)) 45%, #c9a227); }
   .card .pace { margin-top: 2px; color: var(--dim); font-family: var(--font); font-size: 12.5px; }
   .card .pace.warn { color: #ffab75; font-weight: 650; }
   .walker { position: absolute; left: 50px; width: calc(100% - 100px); bottom: 160px; height: 65px; image-rendering: pixelated; cursor: pointer; z-index: 3; }
@@ -220,7 +228,7 @@
     <a class="btn primary" href="#install"><span lang="en">Install in one minute</span><span lang="zh">一分钟安装</span> →</a>
     <a class="btn" href="https://github.com/LucasYanzy/glowbar">★ <span lang="en">Star on GitHub</span><span lang="zh">在 GitHub 上 Star</span></a>
   </div>
-  <div class="meta">v2.13 · MIT · <span lang="en">No account · No network · No telemetry</span><span lang="zh">无需账号 · 不联网 · 不收集数据</span></div>
+  <div class="meta">v2.16 · MIT · <span lang="en">No account · No network · No telemetry</span><span lang="zh">无需账号 · 不联网 · 不收集数据</span></div>
 
   <div class="demo reveal" id="demo">
   <div class="stage-wrap" id="stage">
@@ -261,7 +269,17 @@
       </div>
     </div>
     <div id="settings-sim"><h4><span lang="en">Settings</span><span lang="zh">设置</span></h4>
+      <div class="opt-title"><span lang="en">Style</span><span lang="zh">风格</span></div>
+      <div class="chips" id="style-chips">
+        <button class="chip" data-style="claude">Claude</button>
+        <button class="chip" data-style="codex">Codex</button>
+        <button class="chip" data-style="fireflyMono"><span lang="en">Firefly Mono</span><span lang="zh">萤火虫 Mono</span></button>
+        <button class="chip" data-style="minecraft">Minecraft</button>
+      </div>
       <div class="opt-title"><span lang="en">Mascot</span><span lang="zh">吉祥物</span></div><div class="chips" data-opt="mascot"></div>
+      <div id="character-row" hidden>
+        <div class="opt-title"><span lang="en">Character</span><span lang="zh">角色</span></div><div class="chips" data-opt="character"></div>
+      </div>
       <div class="opt-title"><span lang="en">Size</span><span lang="zh">大小</span></div><div class="chips" data-opt="size"></div>
       <div class="opt-title"><span lang="en">Colors</span><span lang="zh">配色</span></div><div class="chips" data-opt="palette"></div>
       <div class="opt-title"><span lang="en">Bars</span><span lang="zh">用量条</span></div><div class="chips" data-opt="bar"></div>

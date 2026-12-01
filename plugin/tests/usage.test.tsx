@@ -247,7 +247,7 @@ test('one click on the mascot opens settings at once; ‹ shows usage; ✕ or an
   // /glowbar opens the very same card, not a pane.
   const reply = await $.command.run({ command: 'glowbar', args: '' } as never);
   await clock.advance(200);
-  expect(reply.text).toContain('2.15.0');
+  expect(reply.text).toContain('2.16.0');
   expect(reply.text).toContain('above the prompt');
   expect(opened).toHaveLength(0);
   expect(await ui.find({ key: 'settings' })).toBeDefined();

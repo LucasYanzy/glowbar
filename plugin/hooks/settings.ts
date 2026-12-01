@@ -23,7 +23,8 @@ export const sizes = { small: 1.1, medium: 1.5, large: 2 } as const;
 export const thickness = { thin: 0.065, medium: 0.09, thick: 0.13 } as const;
 // Columns left free at each end of the bars, where the composer's corner curves.
 export const insets = { small: 1.2, medium: 1.95, large: 2.8 } as const;
-const mascots = ['crab', 'firefly', 'bot', 'none'] as const;
+const mascots = ['crab', 'firefly', 'bot', 'steve', 'spider', 'enderman', 'zombie', 'wolf', 'pig', 'golem', 'none'] as const;
+const themes = ['auto', 'orange', 'blue', 'mono', 'minecraft'] as const;
 
 // userConfig used Chinese option values before 2.8; read both spellings.
 const legacySize: Record<string, Settings['size'] | 'off'> = {
@@ -55,7 +56,7 @@ export function restore(stored: unknown, fallback: Settings): Settings {
     mascot,
     bar: value.bar && value.bar in thickness ? value.bar : fallback.bar,
     inset: value.inset && value.inset in insets ? value.inset : fallback.inset,
-    theme: value.theme && ['auto', 'orange', 'blue', 'mono'].includes(value.theme) ? value.theme : fallback.theme,
+    theme: value.theme && (themes as readonly string[]).includes(value.theme) ? value.theme as Settings['theme'] : fallback.theme,
     alerts: typeof value.alerts === 'boolean' ? value.alerts : fallback.alerts,
     size: value.size && value.size in sizes ? value.size : fallback.size,
     motion: typeof value.motion === 'boolean' ? value.motion : fallback.motion,
@@ -87,6 +88,10 @@ export const strings = {
     close: '关闭',
     mascot: '吉祥物',
     crab: '螃蟹', firefly: '萤火虫', bot: '机器人', none: '隐藏',
+    steve: '史蒂夫', spider: '蜘蛛', enderman: '末影人', zombie: '僵尸', wolf: '狼', pig: '猪', golem: '铁傀儡',
+    style: '风格',
+    styleClaude: 'Claude', styleCodex: 'Codex', styleFireflyMono: '萤火虫 Mono', styleMinecraft: 'Minecraft',
+    character: '角色',
     bar: '用量条',
     thin: '细', thick: '粗',
     inset: '两端留白',
@@ -97,7 +102,7 @@ export const strings = {
     on: '开', off: '关',
     language: '语言',
     theme: '配色',
-    themeAuto: '自动', orange: '橙', blue: '蓝', mono: '单色',
+    themeAuto: '自动', orange: '橙', blue: '蓝', mono: '单色', minecraft: 'Minecraft',
     usageTitle: 'Claude 用量',
     alertsTitle: '预测提醒',
     paceLearning: '再用一会儿就能预测节奏',
@@ -123,6 +128,10 @@ export const strings = {
     close: 'Close',
     mascot: 'Mascot',
     crab: 'Crab', firefly: 'Firefly', bot: 'Robot', none: 'Hide',
+    steve: 'Steve', spider: 'Spider', enderman: 'Enderman', zombie: 'Zombie', wolf: 'Wolf', pig: 'Pig', golem: 'Iron Golem',
+    style: 'Style',
+    styleClaude: 'Claude', styleCodex: 'Codex', styleFireflyMono: 'Firefly Mono', styleMinecraft: 'Minecraft',
+    character: 'Character',
     bar: 'Bars',
     thin: 'Thin', thick: 'Thick',
     inset: 'Ends',
@@ -133,7 +142,7 @@ export const strings = {
     on: 'On', off: 'Off',
     language: 'Language',
     theme: 'Colors',
-    themeAuto: 'Auto', orange: 'Orange', blue: 'Blue', mono: 'Mono',
+    themeAuto: 'Auto', orange: 'Orange', blue: 'Blue', mono: 'Mono', minecraft: 'Minecraft',
     usageTitle: 'Claude usage',
     alertsTitle: 'Pace alert',
     paceLearning: 'Pace forecast after a bit more use',
