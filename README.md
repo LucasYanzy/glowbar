@@ -118,7 +118,11 @@ claude plugin validate plugin
 CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1 claude plugin test plugin
 python3 scripts/make-art.py                   # redraws the icon and preview image
 python3 -m http.server -d docs 4173           # the website, at http://localhost:4173
+scripts/bump-version.sh --check               # every manifest agrees on one version
+scripts/bump-version.sh 2.17.0                # ...and a way to set them all at once
 ```
+
+Adding support for another host? See [`docs/porting-to-a-new-harness.md`](docs/porting-to-a-new-harness.md) — short version: a host only gets real numbers if it exposes a usage signal Glowbar can read, and every host's manifest points at the same `server/` and `plugin/skills/glowbar/SKILL.md` rather than forking them.
 
 ## Also by the author
 

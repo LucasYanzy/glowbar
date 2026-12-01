@@ -118,7 +118,11 @@ claude plugin validate plugin
 CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1 claude plugin test plugin
 python3 scripts/make-art.py                   # 重新绘制图标和预览图
 python3 -m http.server -d docs 4173           # 官网，打开 http://localhost:4173
+scripts/bump-version.sh --check               # 检查所有清单的版本号是否一致
+scripts/bump-version.sh 2.17.0                # 一次性把所有清单的版本号改成同一个
 ```
+
+想给 Glowbar 加一个新平台？看 [`docs/porting-to-a-new-harness.md`](docs/porting-to-a-new-harness.md)（英文）——简单说：只有这个平台本身就有办法读到用量信号，加上去才有意义；而且每个平台的清单都应该指向同一份 `server/` 和 `plugin/skills/glowbar/SKILL.md`，不要各自复制一份。
 
 ## 作者的另一个项目
 
