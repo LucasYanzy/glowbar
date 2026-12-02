@@ -35,7 +35,11 @@ absolute-positioned boxes next to the input, redraw them on a timer, read
 pointer events. `plugin/hooks/*.ts(x)` is this tier, and it is Claude-Code-API
 shaped by construction — porting it means reimplementing `register.tsx` and
 every mascot's draw function against the new host's own drawing primitives,
-not pointing a manifest at the existing files. The `experimental/` folder's
+not pointing a manifest at the existing files. Two files are already
+host-neutral: `bar-layout.ts` (the grass-block and experience bars) and
+`minecraft.ts` (the Minecraft cast) return plain rectangles and import nothing
+at runtime; `scripts/build-site.mjs` already ships them to the website as
+plain JavaScript, and a new host can reuse them the same way. The `experimental/` folder's
 Codex route is the one other attempt at this, and it works by DOM-injecting
 CSS/JS into the ChatGPT desktop app rather than a real plugin surface — treat
 it as a precedent for "how far a host-chrome hack can go," not as a template

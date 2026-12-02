@@ -21,10 +21,12 @@ export type Settings = {
 export const sizes = { small: 1.1, medium: 1.5, large: 2 } as const;
 // Bar height in rows; the bar thickens a little more past 85%.
 export const thickness = { thin: 0.065, medium: 0.09, thick: 0.13 } as const;
+// How tall a grass block is in the Minecraft style, in rows, for each bar setting.
+export const blockHeights = { thin: 0.4, medium: 0.52, thick: 0.68 } as const;
 // Columns left free at each end of the bars, where the composer's corner curves.
 export const insets = { small: 1.2, medium: 1.95, large: 2.8 } as const;
-const mascots = ['crab', 'firefly', 'bot', 'none'] as const;
-const themes = ['auto', 'orange', 'blue', 'mono'] as const;
+const mascots = ['crab', 'firefly', 'bot', 'steve', 'creeper', 'zombie', 'enderman', 'spider', 'pig', 'wolf', 'golem', 'none'] as const;
+const themes = ['auto', 'orange', 'blue', 'mono', 'minecraft'] as const;
 
 // userConfig used Chinese option values before 2.8; read both spellings.
 const legacySize: Record<string, Settings['size'] | 'off'> = {
@@ -88,8 +90,10 @@ export const strings = {
     close: '关闭',
     mascot: '吉祥物',
     crab: '螃蟹', firefly: '萤火虫', bot: '机器人', none: '隐藏',
+    steve: '史蒂夫', creeper: '苦力怕', zombie: '僵尸', enderman: '末影人', spider: '蜘蛛', pig: '猪', wolf: '狼', golem: '铁傀儡',
     style: '风格',
-    styleClaude: 'Claude', styleCodex: 'Codex', styleFirefly: '萤火',
+    styleClaude: 'Claude', styleCodex: 'Codex', styleFirefly: '萤火', styleMinecraft: 'Minecraft',
+    character: '角色',
     bar: '用量条',
     thin: '细', thick: '粗',
     inset: '两端留白',
@@ -100,7 +104,7 @@ export const strings = {
     on: '开', off: '关',
     language: '语言',
     theme: '配色',
-    themeAuto: '自动', orange: '橙', blue: '蓝', mono: '单色',
+    themeAuto: '自动', orange: '橙', blue: '蓝', mono: '单色', minecraft: 'Minecraft',
     usageTitle: 'Claude 用量',
     alertsTitle: '预测提醒',
     paceLearning: '再用一会儿就能预测节奏',
@@ -126,8 +130,10 @@ export const strings = {
     close: 'Close',
     mascot: 'Mascot',
     crab: 'Crab', firefly: 'Firefly', bot: 'Robot', none: 'Hide',
+    steve: 'Steve', creeper: 'Creeper', zombie: 'Zombie', enderman: 'Enderman', spider: 'Spider', pig: 'Pig', wolf: 'Wolf', golem: 'Iron Golem',
     style: 'Style',
-    styleClaude: 'Claude', styleCodex: 'Codex', styleFirefly: 'Firefly',
+    styleClaude: 'Claude', styleCodex: 'Codex', styleFirefly: 'Firefly', styleMinecraft: 'Minecraft',
+    character: 'Character',
     bar: 'Bars',
     thin: 'Thin', thick: 'Thick',
     inset: 'Ends',
@@ -138,7 +144,7 @@ export const strings = {
     on: 'On', off: 'Off',
     language: 'Language',
     theme: 'Colors',
-    themeAuto: 'Auto', orange: 'Orange', blue: 'Blue', mono: 'Mono',
+    themeAuto: 'Auto', orange: 'Orange', blue: 'Blue', mono: 'Mono', minecraft: 'Minecraft',
     usageTitle: 'Claude usage',
     alertsTitle: 'Pace alert',
     paceLearning: 'Pace forecast after a bit more use',

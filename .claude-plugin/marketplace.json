@@ -9,7 +9,7 @@
     {
       "name": "glowbar",
       "source": "./plugin",
-      "version": "2.17.0",
+      "version": "2.18.0",
       "description": "5-hour and weekly Claude usage bars above the composer, with a pixel mascot. 输入框上方的 5 小时与每周用量条。"
     }
   ]

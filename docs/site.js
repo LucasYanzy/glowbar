@@ -45,13 +45,17 @@
   const palettes = {
     orange: ['#e0855c', '#ed9a6a', '#ffab75'], blue: ['#4f86ec', '#6b9cf5', '#93b8ff'],
     auto: ['var(--accent)', 'var(--accent)', 'var(--accent)'], mono: ['var(--muted)', 'var(--dim)', 'var(--text)'],
+    // Grass that dries out as the window fills; the bars become grass blocks.
+    minecraft: ['#5fa53a', '#8fa63f', '#ad8c44'],
   };
+  const CAST = ['steve', 'creeper', 'zombie', 'enderman', 'spider', 'pig', 'wolf', 'golem'];
   // One-tap presets, the same three as the plugin: a mascot and a palette together.
   const STYLES = {
     claude: { mascot: 'crab', palette: 'orange' }, codex: { mascot: 'bot', palette: 'blue' },
-    firefly: { mascot: 'firefly', palette: 'mono' },
+    firefly: { mascot: 'firefly', palette: 'mono' }, minecraft: { mascot: 'steve', palette: 'minecraft' },
   };
   const styleOf = () => {
+    if (state.palette === 'minecraft') return 'minecraft';
     if (state.mascot === 'bot' && state.palette === 'blue') return 'codex';
     if (state.mascot === 'firefly' && state.palette === 'mono') return 'firefly';
     if (state.mascot === 'crab' && state.palette === 'orange') return 'claude';
@@ -67,6 +71,58 @@
     return zh ? `${date} ${['周日', '周一', '周二', '周三', '周四', '周五', '周六'][at.getDay()]} ${time} 重置`
       : `resets ${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][at.getDay()]} ${date} ${time}`;
   };
+  // ---- Minecraft bars: grass blocks for 5 hours, the experience bar for the week.
+  // Drawn by the plugin's own bar-layout code (docs/minecraft.js), eased so
+  // blocks are placed one after another rather than all at once.
+  const MC = window.GlowbarMC;
+  const mc = { v5: null, v1: null, ghost: 0, raf: 0 };
+  const paintMinecraft = () => {
+    mc.raf = 0;
+    const canvas = $('mcbars');
+    const bars = $('bars');
+    if (state.palette !== 'minecraft' || !MC) return;
+    const H = { thin: 13, medium: 16, thick: 21 }[state.bar];
+    const X = Math.max(5, Math.round(H * 0.38));
+    const gap = 3;
+    const w = bars.clientWidth;
+    const h = H + gap + X;
+    const dpr = devicePixelRatio || 1;
+    bars.style.height = `${h}px`;
+    canvas.style.height = `${h}px`;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    }
+    // The mascot stands on the blocks (its feet are one sprite pixel above its canvas's bottom).
+    walker.style.bottom = `${154 + H - CELL}px`;
+    const step = (from, to) => (from === null ? to : Math.abs(to - from) < 0.4 ? to : from + (to - from) * 0.14);
+    mc.v5 = step(mc.v5, state.used5);
+    mc.v1 = step(mc.v1, state.used1);
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const paint = (tiles, top) => {
+      for (const t of tiles) {
+        const x0 = Math.round(t.left * dpr), x1 = Math.round((t.left + t.width) * dpr);
+        const y0 = Math.round((top + t.top) * dpr), y1 = Math.round((top + t.top + t.height) * dpr);
+        ctx.fillStyle = t.color;
+        ctx.fillRect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
+      }
+    };
+    const p = mc.v5;
+    paint(MC.xpBar({ label: '1w', width: w, height: X, filled: w * mc.v1 / 100, ahead: 0 }), 0);
+    paint(MC.grassBar({ label: '5h', width: w, height: H, blockWidth: H, filled: w * p / 100,
+      ahead: w * Math.max(p, mc.ghost) / 100, tone: p >= 85 ? 2 : p >= 60 ? 1 : 0 }), X + gap);
+    if (mc.v5 !== state.used5 || mc.v1 !== state.used1) mc.raf = requestAnimationFrame(paintMinecraft);
+  };
+  const renderMinecraft = projected => {
+    const on = state.palette === 'minecraft';
+    $('bars').classList.toggle('blocky', on);
+    $('character-row').hidden = !(on || CAST.includes(state.mascot));
+    if (!on) { $('bars').style.height = ''; walker.style.bottom = ''; mc.v5 = mc.v1 = null; return; }
+    mc.ghost = projected;
+    if (!mc.raf) mc.raf = requestAnimationFrame(paintMinecraft);
+  };
+  addEventListener('resize', () => { if (state.palette === 'minecraft' && !mc.raf) mc.raf = requestAnimationFrame(paintMinecraft); });
+
   const render = () => {
     for (const [id, used] of [['fill5', state.used5], ['fill1', state.used1]]) {
       const el = $(id);
@@ -93,6 +149,7 @@
     const projected = Math.min(100, state.used5 + rate * resetIn);
     $('ghost5').style.left = `${state.used5}%`;
     $('ghost5').style.width = `${Math.max(0, projected - state.used5)}%`;
+    renderMinecraft(projected);
     const pace = $('pace');
     const zh = lang() === 'zh';
     pace.style.color = '';
@@ -145,18 +202,22 @@
 
   const options = {
     mascot: [['crab', 'Crab', '螃蟹'], ['firefly', 'Firefly', '萤火虫'], ['bot', 'Robot', '机器人'], ['none', 'Hide', '隐藏']],
+    character: [['steve', 'Steve', '史蒂夫'], ['creeper', 'Creeper', '苦力怕'], ['zombie', 'Zombie', '僵尸'], ['enderman', 'Enderman', '末影人'],
+      ['spider', 'Spider', '蜘蛛'], ['pig', 'Pig', '猪'], ['wolf', 'Wolf', '狼'], ['golem', 'Iron Golem', '铁傀儡']],
     size: [['small', 'Small', '小'], ['medium', 'Medium', '中'], ['large', 'Large', '大']],
-    palette: [['orange', 'Orange', '橙'], ['auto', 'Auto', '自动'], ['blue', 'Blue', '蓝'], ['mono', 'Mono', '单色']],
+    palette: [['orange', 'Orange', '橙'], ['auto', 'Auto', '自动'], ['blue', 'Blue', '蓝'], ['mono', 'Mono', '单色'], ['minecraft', 'Minecraft', 'Minecraft']],
     bar: [['thin', 'Thin', '细'], ['medium', 'Medium', '中'], ['thick', 'Thick', '粗']],
   };
   function renderChips() {
     for (const holder of document.querySelectorAll('[data-opt]')) {
       const key = holder.dataset.opt;
+      // The Character row picks the mascot too, from the Minecraft cast.
+      const field = key === 'character' ? 'mascot' : key;
       holder.replaceChildren(...options[key].map(([value, en, zh]) => {
         const chip = document.createElement('button');
-        chip.className = `chip${state[key] === value ? ' on' : ''}`;
+        chip.className = `chip${state[field] === value ? ' on' : ''}`;
         chip.textContent = lang() === 'zh' ? zh : en;
-        chip.onclick = () => { state[key] = value; if (key === 'mascot' || key === 'size') { rebuildHero(); rebuildEnergy(); } render(); };
+        chip.onclick = () => { state[field] = value; if (field === 'mascot' || field === 'size') { rebuildHero(); rebuildEnergy(); } render(); };
         return chip;
       }));
     }

@@ -27,6 +27,7 @@ Hover for exact numbers and reset times. A pixel mascot keeps you company.
 - **Readable resets.** Under a day: "resets in 29 min". Beyond: "resets Thu 12/3 23:00", in your local time. English or Chinese, following your system.
 - **A mascot with a life of its own.** Pick a crab (the default), a firefly or a robot; **Style**, the first settings row, sets a mascot and colors in one tap (Claude: crab and orange, Codex: robot and blue, Firefly: firefly and mono). While idle it does something different every time: blinks, looks around, waves, hops, wanders sideways, dances. It snaps, flutters or scans while Claude works, cheers when a reply lands and dozes off after five quiet minutes. The firefly's tail and the robot's antenna also change color with your 5-hour window. Motion pauses when your system asks for reduced motion and while the window isn't focused.
 - **Play with it.** Its eyes follow your pointer. Each click also pokes it (it hops, spins, blushes or sends hearts); rub back and forth to pet it.
+- **A Minecraft style, with a grass-block bar.** Pick **Minecraft** under Style and the 5-hour bar becomes a row of grass blocks, one placed for every bit of the window used, the grass drying from green to straw as it fills; the week becomes the green experience bar above it. Your character stands on the blocks: Steve (swings a diamond pickaxe while Claude works), a creeper (flashes white near the limit, like a lit fuse), a zombie, an enderman (carries a grass block about), a spider, a pig, a wolf (its tail drops as the window fills, the way a tamed wolf's shows its health) or an iron golem. They follow the same energy rules as the other mascots. *Not an official Minecraft product; not approved by or associated with Mojang or Microsoft.*
 - **See it all in 16 seconds.** Run `/glowbar demo` to watch one whole 5-hour window: usage climbs, colors brighten, the mascot tires, runs out and cheers at the reset.
 
 ## Install
@@ -51,7 +52,7 @@ First time? Here's everything in four steps — Glowbar also says this itself on
 
 1. **The bars.** Two thin lines sit along the composer's top edge: the 5-hour window below, the weekly one above. Hover either for a card with exact percentages and reset times; click the bars to keep that card open instead of it fading when you move away.
 2. **Watch the mascot.** Its energy is your 5-hour window: lively (under 60%) → drowsy (60%+) → sweating and pacing (85%+) → flat out with an empty battery (100%) → cheering at the reset.
-3. **Settings.** Click the mascot. It opens right beside the composer, every setting on one page, and each choice applies the moment you click it. The first row, **Style**, sets a mascot and colors together (Claude, Codex, Firefly); Mascot and Colors pick them separately.
+3. **Settings.** Click the mascot. It opens right beside the composer, every setting on one page, and each choice applies the moment you click it. The first row, **Style**, sets a mascot and colors together (Claude, Codex, Firefly, Minecraft); Mascot and Colors pick them separately. Minecraft turns the bars into grass blocks and an experience bar, and adds a Character row.
 4. **See it all at once.** Run `/glowbar demo` to watch a whole window in 16 seconds. Run `/glowbar tutorial` any time to get this same walkthrough as text.
 
 ## Settings
@@ -60,12 +61,13 @@ Click the mascot. That's it: the settings card opens beside the composer, every 
 
 | Setting | Choices |
 | --- | --- |
-| Style | Claude (default: crab, orange) · Codex (robot, blue) · Firefly (firefly, mono) — sets a mascot and a palette together |
+| Style | Claude (default: crab, orange) · Codex (robot, blue) · Firefly (firefly, mono) · Minecraft (Steve, grass-block bar) — sets a mascot and a palette together |
+| Character | Under Minecraft: Steve · Creeper · Zombie · Enderman · Spider · Pig · Wolf · Iron Golem |
 | Mascot | Crab (default) · Firefly · Robot · Hide |
 | Size | Small · Medium · Large |
 | Motion | On · Off |
-| Colors | Orange (default) · Auto (follows your Claude theme) · Blue · Mono |
-| Bars | Thin · Medium · Thick |
+| Colors | Orange (default) · Auto (follows your Claude theme) · Blue · Mono · Minecraft (grass blocks and an experience bar) |
+| Bars | Thin · Medium · Thick (under Minecraft: the size of the blocks) |
 | Ends | How far the bars stop short of the composer's corners |
 | Pace alert | On · Off: one toast when the 5-hour window will run out within the hour |
 | Language | System · 中文 · English |
@@ -119,7 +121,8 @@ CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1 claude plugin test plugin
 python3 scripts/make-art.py                   # redraws the icon and preview image
 python3 -m http.server -d docs 4173           # the website, at http://localhost:4173
 scripts/bump-version.sh --check               # every manifest agrees on one version
-scripts/bump-version.sh 2.17.0                # ...and a way to set them all at once
+scripts/bump-version.sh 2.18.0                # ...and a way to set them all at once
+node scripts/build-site.mjs                   # ships the Minecraft drawing code to the website (docs/minecraft.js)
 ```
 
 Adding support for another host? See [`docs/porting-to-a-new-harness.md`](docs/porting-to-a-new-harness.md) — short version: a host only gets real numbers if it exposes a usage signal Glowbar can read, and every host's manifest points at the same `server/` and `plugin/skills/glowbar/SKILL.md` rather than forking them.

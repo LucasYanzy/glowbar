@@ -2,7 +2,7 @@
 // resolves against the active theme, so everything follows light and dark mode
 // and the person's own Claude theme. The others pin a fixed look.
 
-export type ThemeChoice = 'auto' | 'orange' | 'blue' | 'mono';
+export type ThemeChoice = 'auto' | 'orange' | 'blue' | 'mono' | 'minecraft';
 
 export type Palette = {
   // Under 60%, 60–85%, 85% and over. Each theme stays in its own hue and gets
@@ -58,6 +58,17 @@ export const palettes: Record<ThemeChoice, Palette> = {
     card: 'inverseText', border: ['inverseText', 'inactive', 'subtle', 'promptBorder'],
     text: 'text', dim: 'inactive', muted: 'subtle',
     chip: 'inverseText', chipHover: 'subtle', chipActive: 'text', chipActiveText: 'inverseText',
+  },
+  // The game's own interface: stone-grey cards with bevelled borders and
+  // grass greens. The bars themselves are drawn as grass blocks and an
+  // experience bar (bar-layout.ts); these colors serve the card meters.
+  minecraft: {
+    fill: ['#5fa53a', '#8fa63f', '#ad8c44'],
+    week: ['#7ed321', '#9fd83a', '#c2d84a'],
+    track: '#3a3a3a', empty: '#4a4a4a', ghost: '#5b4a33',
+    card: '#2b2b2b', border: ['#c6c6c6', '#8b8b8b', '#555555', '#2b2b2b'],
+    text: '#f2f2f2', dim: '#b0ada6', muted: '#8b8b8b',
+    chip: '#4b4b4b', chipHover: '#5e5e5e', chipActive: '#5fa53a', chipActiveText: '#111111',
   },
 };
 

@@ -197,7 +197,7 @@ test('one click on the mascot opens settings at once; ‹ shows usage; ✕ or an
   expect(await mascot()).toMatchObject({ module: expect.stringContaining('crab') });
   // People who learned the old double click hear the new way once.
   expect(toasts).toEqual([expect.stringContaining('click the mascot for settings')]);
-  expect(stored.get('onboarded-2.17')).toBe(true);
+  expect(stored.get('onboarded-2.18')).toBe(true);
   const click = async (where: string, x = 1, y = 0) => {
     await ui.pointer({ type: 'down', x, y, button: 'left', in: where });
     await ui.pointer({ type: 'up', x, y, button: 'left', in: where });
@@ -247,7 +247,7 @@ test('one click on the mascot opens settings at once; ‹ shows usage; ✕ or an
   // /glowbar opens the very same card, not a pane.
   const reply = await $.command.run({ command: 'glowbar', args: '' } as never);
   await clock.advance(200);
-  expect(reply.text).toContain('2.17.0');
+  expect(reply.text).toContain('2.18.0');
   expect(reply.text).toContain('above the prompt');
   expect(opened).toHaveLength(0);
   expect(await ui.find({ key: 'settings' })).toBeDefined();
@@ -261,7 +261,7 @@ test('the pane still works for a window too small for the card, with native butt
   options: { language: 'English' },
 }, async ($, on) => {
   const clock = mock.clock(on, { now });
-  const stored = new Map<string, unknown>([['onboarded-2.17', true]]);
+  const stored = new Map<string, unknown>([['onboarded-2.18', true]]);
   on('store.get', (_host, e) => ({ value: stored.get(e.key) }));
   on('store.set', (_host, e) => { stored.set(e.key, e.value); return { value: undefined }; });
   const opened: string[] = [];
@@ -280,7 +280,7 @@ test('the pane still works for a window too small for the card, with native butt
   const pane = await $.ui.mount({ plugin: 'glowbar', surface: 'desktop', component: 'Pane', requestId: 'glowbar-settings',
     props: { placement: 'dock' } } as never);
   const press = (key: string) => $.ui.press({ plugin: 'glowbar', key });
-  expect(await pane.findAll({ type: 'Button' })).toHaveLength(3 + 4 + 3 + 2 + 4 + 3 + 3 + 2 + 3);
+  expect(await pane.findAll({ type: 'Button' })).toHaveLength(4 + 4 + 3 + 2 + 5 + 3 + 3 + 2 + 3);
   await press('theme-blue');
   expect(trackColor(await ui.findAll({ type: 'Box' }), '5h')).toBe('#4a5163');
   await press('mascot-none');
@@ -312,7 +312,7 @@ test('settings that do not fit go on a second page of the same card, and labels 
       // The whole card sits inside the space the desktop gives the plugin.
       expect(box.bottom + box.height).toBeLessThanOrEqual(floatRows);
       const props = (await ui.find({ key: 'settings-card' }))?.props.props as Parameters<typeof layout>[0] & { page: number; pages: number };
-      props.rows.forEach(row => seen.add(row.id));
+      props.rows.forEach(row => seen.add(row.id.split("~")[0] ?? row.id));
       // Every choice gets room for its whole label.
       for (const hit of layout(props).filter(h => h.message.startsWith('glowbar:set:'))) {
         expect(hit.columns).toBeGreaterThanOrEqual(columnsOf(hit.label));
@@ -505,7 +505,7 @@ test('the card forecasts the pace, the bar shows a ghost, and one toast warns', 
 }, async ($, on) => {
   const clock = mock.clock(on, { now });
   const toasts: string[] = [];
-  const stored = new Map<string, unknown>([['onboarded-2.17', true]]);
+  const stored = new Map<string, unknown>([['onboarded-2.18', true]]);
   on('store.get', (_host, e) => ({ value: stored.get(e.key) }));
   on('store.set', (_host, e) => { stored.set(e.key, e.value); return { value: undefined }; });
   on('ui.toast', (_host, e) => { toasts.push(e.text); return { value: undefined }; });
@@ -577,7 +577,7 @@ test("the mascot's energy follows the 5-hour window", () => {
 
 test('the mascot perks up when the 5-hour window resets after heavy use', async ($, on) => {
   const clock = mock.clock(on, { now });
-  const stored = new Map<string, unknown>([['onboarded-2.17', true]]);
+  const stored = new Map<string, unknown>([['onboarded-2.18', true]]);
   on('store.get', (_host, e) => ({ value: stored.get(e.key) }));
   on('store.set', (_host, e) => { stored.set(e.key, e.value); return { value: undefined }; });
   on('ui.toast', () => ({ value: undefined }));

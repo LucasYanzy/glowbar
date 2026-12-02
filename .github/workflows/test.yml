@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
       - name: MCP server tests
         run: node --test plugin-tests/*.cjs
       - name: Versions agree
@@ -29,3 +29,5 @@ jobs:
           done
       - name: Website scripts parse
         run: for f in docs/*.js; do node --check "$f" && echo "ok $f"; done
+      - name: The site's Minecraft code matches the plugin's
+        run: node scripts/build-site.mjs --check

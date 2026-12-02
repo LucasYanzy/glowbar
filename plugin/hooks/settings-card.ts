@@ -33,6 +33,27 @@ export function spans(labels: string[], span: number): number[] {
   return need.map(n => span * n / total);
 }
 
+// Splits a row whose chips need more than span columns into rows that each
+// fit; the continuations have no title and an id like character~2.
+export function wrapRows(rows: SettingsRow[], span: number): SettingsRow[] {
+  return rows.flatMap(row => {
+    const lines: SettingsChoice[][] = [[]];
+    let used = 0;
+    for (const choice of row.choices) {
+      const need = columnsOf(choice.label) + 2;
+      const line = lines[lines.length - 1]!;
+      if (line.length > 0 && used + need > span) {
+        lines.push([choice]);
+        used = need;
+      } else {
+        line.push(choice);
+        used += need;
+      }
+    }
+    return lines.map((choices, i) => ({ id: i === 0 ? row.id : `${row.id}~${i + 1}`, title: i === 0 ? row.title : '', choices }));
+  });
+}
+
 export function header({ width, back, page, pages }: Pick<CardProps, 'width' | 'back' | 'page' | 'pages'>): Hit[] {
   const backColumns = columnsOf(back) + 2;
   const hits: Hit[] = [
