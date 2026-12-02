@@ -197,7 +197,7 @@ test('one click on the mascot opens settings at once; ‹ shows usage; ✕ or an
   expect(await mascot()).toMatchObject({ module: expect.stringContaining('crab') });
   // People who learned the old double click hear the new way once.
   expect(toasts).toEqual([expect.stringContaining('click the mascot for settings')]);
-  expect(stored.get('onboarded-2.15')).toBe(true);
+  expect(stored.get('onboarded-2.17')).toBe(true);
   const click = async (where: string, x = 1, y = 0) => {
     await ui.pointer({ type: 'down', x, y, button: 'left', in: where });
     await ui.pointer({ type: 'up', x, y, button: 'left', in: where });
@@ -247,7 +247,7 @@ test('one click on the mascot opens settings at once; ‹ shows usage; ✕ or an
   // /glowbar opens the very same card, not a pane.
   const reply = await $.command.run({ command: 'glowbar', args: '' } as never);
   await clock.advance(200);
-  expect(reply.text).toContain('2.16.0');
+  expect(reply.text).toContain('2.17.0');
   expect(reply.text).toContain('above the prompt');
   expect(opened).toHaveLength(0);
   expect(await ui.find({ key: 'settings' })).toBeDefined();
@@ -261,7 +261,7 @@ test('the pane still works for a window too small for the card, with native butt
   options: { language: 'English' },
 }, async ($, on) => {
   const clock = mock.clock(on, { now });
-  const stored = new Map<string, unknown>([['onboarded-2.15', true]]);
+  const stored = new Map<string, unknown>([['onboarded-2.17', true]]);
   on('store.get', (_host, e) => ({ value: stored.get(e.key) }));
   on('store.set', (_host, e) => { stored.set(e.key, e.value); return { value: undefined }; });
   const opened: string[] = [];
@@ -280,7 +280,7 @@ test('the pane still works for a window too small for the card, with native butt
   const pane = await $.ui.mount({ plugin: 'glowbar', surface: 'desktop', component: 'Pane', requestId: 'glowbar-settings',
     props: { placement: 'dock' } } as never);
   const press = (key: string) => $.ui.press({ plugin: 'glowbar', key });
-  expect(await pane.findAll({ type: 'Button' })).toHaveLength(4 + 3 + 2 + 4 + 3 + 3 + 2 + 3);
+  expect(await pane.findAll({ type: 'Button' })).toHaveLength(3 + 4 + 3 + 2 + 4 + 3 + 3 + 2 + 3);
   await press('theme-blue');
   expect(trackColor(await ui.findAll({ type: 'Box' }), '5h')).toBe('#4a5163');
   await press('mascot-none');
@@ -325,7 +325,7 @@ test('settings that do not fit go on a second page of the same card, and labels 
       await clock.advance(50);
     }
     // Nothing is out of reach: every setting is on some page.
-    expect(seen.size).toBe(8);
+    expect(seen.size).toBe(9);
     // A wide window shows them side by side, all on one page.
     if (floatColumns >= 160) {
       const wide = (await ui.find({ key: 'settings-card' }))?.props.props as { columns: number; pages: number; width: number };
@@ -398,8 +398,15 @@ test('/glowbar demo walks through usage, colors and mascot moods, then hands bac
   boxes = await ui.findAll({ type: 'Box' });
   expect(fillColor(boxes, '5h')).toBe('#ffab75');
   expect(await ui.find({ key: 'usage-details' })).toBeDefined();
-  await clock.advance(4500);
-  expect(await pose()).toBe('sleep');
+  // Past 85%: sweating and pacing; at 100%: flat out until the reset.
+  const level = async () => ((await ui.find({ key: 'mascot' }))?.props.props as { level: string } | undefined)?.level;
+  expect(await level()).toBe('critical');
+  await clock.advance(3000);
+  expect(await level()).toBe('out');
+  // The window resets: the mascot perks up, and the bar starts over.
+  await clock.advance(2000);
+  expect(await pose()).toBe('rested');
+  expect(await level()).toBe('ok');
   await clock.advance(5000);
   boxes = await ui.findAll({ type: 'Box' });
   expect(fillWidth(boxes, '5h')).toBe(0);
@@ -498,7 +505,7 @@ test('the card forecasts the pace, the bar shows a ghost, and one toast warns', 
 }, async ($, on) => {
   const clock = mock.clock(on, { now });
   const toasts: string[] = [];
-  const stored = new Map<string, unknown>([['onboarded', true]]);
+  const stored = new Map<string, unknown>([['onboarded-2.17', true]]);
   on('store.get', (_host, e) => ({ value: stored.get(e.key) }));
   on('store.set', (_host, e) => { stored.set(e.key, e.value); return { value: undefined }; });
   on('ui.toast', (_host, e) => { toasts.push(e.text); return { value: undefined }; });
@@ -534,6 +541,73 @@ test('the card forecasts the pace, the bar shows a ghost, and one toast warns', 
   // The history persists for the next session.
   await clock.advance(6_000);
   expect((stored.get('history') as Record<string, { samples: unknown[] }>)['300'].samples.length).toBeGreaterThan(4);
+  await ui.unmount();
+});
+
+test("the mascot's energy follows the 5-hour window", () => {
+  const run = (level: 'ok' | 'low' | 'critical' | 'out') => {
+    let state = { ...fresh(), seed: 7 };
+    const props = { pose: 'idle', scale: 1, motion: true, level } as const;
+    const seen: Record<string, number> = {};
+    let moves = 0;
+    for (let i = 0; i < 3000; i++) {
+      const before = state.x;
+      state = advance(state, props);
+      if (state.action) seen[state.action] = (seen[state.action] ?? 0) + 1;
+      if (state.x !== before) moves += 1;
+    }
+    return { seen, moves };
+  };
+  const ok = run('ok');
+  const low = run('low');
+  const critical = run('critical');
+  const out = run('out');
+  // Lively: hops and dances. Drowsy past 60%: dozes off, never hops or dances.
+  expect(ok.seen.dance).toBeGreaterThan(0);
+  expect(low.seen.doze).toBeGreaterThan(0);
+  expect(low.seen.dance ?? 0).toBe(0);
+  expect(low.seen.hop ?? 0).toBe(0);
+  // Nervous near the limit: paces far more than when there is plenty left.
+  expect(critical.moves).toBeGreaterThan(ok.moves * 1.5);
+  expect(critical.seen.dance ?? 0).toBe(0);
+  // Out of quota: stays put until the reset.
+  expect(out.moves).toBe(0);
+  expect(Object.keys(out.seen)).toEqual([]);
+});
+
+test('the mascot perks up when the 5-hour window resets after heavy use', async ($, on) => {
+  const clock = mock.clock(on, { now });
+  const stored = new Map<string, unknown>([['onboarded-2.17', true]]);
+  on('store.get', (_host, e) => ({ value: stored.get(e.key) }));
+  on('store.set', (_host, e) => { stored.set(e.key, e.value); return { value: undefined }; });
+  on('ui.toast', () => ({ value: undefined }));
+  on('session.start', (_host, e) => ({ cwd: e.cwd }));
+  on('session.measure', (_host, e) => ({ changed: e.changed }));
+  on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos', isHosted: false } }));
+  on('session.usage', () => ({ value: { startedAt: now, context: { window: 50 }, rateLimits: [] } }));
+  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }));
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true });
+  const ui = await $.ui.mount(prompt);
+  const mascot = async () => (await ui.find({ key: 'mascot' }))?.props.props as { pose: string; level: string };
+  const measure = (percentUsed: number, resetsAt: string) => $.session.measure({ context: { window: 50 }, changed: ['rateLimits'],
+    rateLimits: [{ kind: 'five_hour', percentUsed, resetsAt }, { kind: 'seven_day', percentUsed: 12, resetsAt: week }] });
+  await measure(100, new Date(now + 600_000).toISOString());
+  expect((await mascot()).level).toBe('out');
+  await clock.advance(11 * 60_000);
+  await measure(2, new Date(now + 5 * 3600_000).toISOString());
+  expect(await mascot()).toMatchObject({ pose: 'rested', level: 'ok' });
+  await clock.advance(5_000);
+  expect((await mascot()).pose).toBe('idle');
+  // A used-up week also means no Claude until it resets.
+  await $.session.measure({ context: { window: 50 }, changed: ['rateLimits'], rateLimits: [
+    { kind: 'five_hour', percentUsed: 10, resetsAt: new Date(now + 5 * 3600_000).toISOString() },
+    { kind: 'seven_day', percentUsed: 100, resetsAt: week }] });
+  expect((await mascot()).level).toBe('out');
+  // A reset after light use is not worth a celebration.
+  await measure(30, new Date(now + 5 * 3600_000).toISOString());
+  await clock.advance(5 * 3600_000);
+  await measure(1, new Date(now + 10 * 3600_000).toISOString());
+  expect((await mascot()).pose).not.toBe('rested');
   await ui.unmount();
 });
 

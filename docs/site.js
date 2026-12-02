@@ -35,24 +35,25 @@
     state.pose = pose;
     if (ms) poseTimer = setTimeout(() => { state.pose = 'idle'; }, ms);
   };
-  const level = () => (state.used5 >= 85 ? 'critical' : state.used5 >= 60 ? 'low' : 'ok');
+  // The mascot's energy is the 5-hour window, as in the plugin.
+  const level = () => (state.used5 >= 100 || state.used1 >= 100 ? 'out' : state.used5 >= 85 ? 'critical' : state.used5 >= 60 ? 'low' : 'ok');
+  const MOODS = {
+    ok: ['Lively', '活蹦乱跳'], low: ['Drowsy', '犯困'], critical: ['Nervous', '紧张'],
+    out: ['Out until the reset', '用完了，等重置'], rested: ['Reset, full again', '重置了，满血复活'],
+  };
   // Each theme stays in its hue and brightens as the window fills, like the plugin.
   const palettes = {
     orange: ['#e0855c', '#ed9a6a', '#ffab75'], blue: ['#4f86ec', '#6b9cf5', '#93b8ff'],
     auto: ['var(--accent)', 'var(--accent)', 'var(--accent)'], mono: ['var(--muted)', 'var(--dim)', 'var(--text)'],
-    minecraft: ['#4f8a2e', '#6fae3f', '#8cc63f'],
   };
-  // One-tap presets, the same four as the plugin: a mascot and a palette
-  // together. The Minecraft cast also swaps the bars for chunky grass tiles.
+  // One-tap presets, the same three as the plugin: a mascot and a palette together.
   const STYLES = {
     claude: { mascot: 'crab', palette: 'orange' }, codex: { mascot: 'bot', palette: 'blue' },
-    fireflyMono: { mascot: 'firefly', palette: 'mono' }, minecraft: { mascot: 'steve', palette: 'minecraft' },
+    firefly: { mascot: 'firefly', palette: 'mono' },
   };
-  const MINECRAFT_CAST = ['steve', 'spider', 'enderman', 'zombie', 'wolf', 'pig', 'golem'];
   const styleOf = () => {
-    if (state.palette === 'minecraft') return 'minecraft';
     if (state.mascot === 'bot' && state.palette === 'blue') return 'codex';
-    if (state.mascot === 'firefly' && state.palette === 'mono') return 'fireflyMono';
+    if (state.mascot === 'firefly' && state.palette === 'mono') return 'firefly';
     if (state.mascot === 'crab' && state.palette === 'orange') return 'claude';
     return null;
   };
@@ -77,8 +78,6 @@
     $('v5').textContent = `${state.used5}%`; $('s5').value = state.used5;
     $('v1').textContent = `${state.used1}%`; $('s1').value = state.used1;
     document.querySelector('.composer .send').style.background = palettes[state.palette][0];
-    // The Minecraft palette trades the smooth glow for chunky grass tiles.
-    $('bars').classList.toggle('blocky', state.palette === 'minecraft');
     renderChips();
     for (const [k, used, minutes] of [['5', state.used5, 20 + Math.round((100 - state.used5) * 1.6)], ['1', state.used1, 4 * 1440 + 9 * 60]]) {
       $(`m${k}`).style.width = `${used}%`;
@@ -109,10 +108,14 @@
     $('pin').textContent = state.pinned ? '' : (zh ? ' · 点击固定' : ' · click to keep open');
     $('card-close').hidden = !state.pinned;
     $('card').classList.toggle('show', state.hovering || state.pinned);
+    const [en, zhMood] = MOODS[state.pose === 'rested' ? 'rested' : level()];
+    const weekOut = state.used1 >= 100;
+    $('mood').innerHTML = zh ? `吉祥物：<b>${zhMood}</b> · ${weekOut ? '本周额度用完' : `5 小时已用 ${state.used5}%`}`
+      : `Mascot: <b>${en}</b> · ${weekOut ? 'weekly limit used up' : `5h ${state.used5}% used`}`;
   };
 
-  // A loop that tells the story on its own: Claude works, usage climbs, the
-  // reply lands, the card pops, the window resets.
+  // A loop that tells the story on its own: Claude works, usage climbs and the
+  // mascot tires, the reply lands, the card pops, the window runs out, resets.
   const chat = [...document.querySelectorAll('#chat .msg')];
   let run = 0;
   const story = async () => {
@@ -131,8 +134,10 @@
       if (state.auto && !state.pinned) { state.hovering = false; render(); }
       for (const v of [82, 88, 93]) { await wait(1100); if (state.auto) { state.used5 = v; render(); } }
       await wait(2600);
-      react('sleep'); await wait(3600); react('idle');
-      await wait(1200);
+      state.used5 = 100; render();
+      await wait(3400);
+      state.used5 = 4; react('rested', 2600); render();
+      await wait(3600);
     } } catch { /* the visitor took over */ }
   };
   // Anything the visitor touches stops the autoplay and hands them the controls.
@@ -140,23 +145,18 @@
 
   const options = {
     mascot: [['crab', 'Crab', '螃蟹'], ['firefly', 'Firefly', '萤火虫'], ['bot', 'Robot', '机器人'], ['none', 'Hide', '隐藏']],
-    character: [['steve', 'Steve', '史蒂夫'], ['spider', 'Spider', '蜘蛛'], ['enderman', 'Enderman', '末影人'],
-      ['zombie', 'Zombie', '僵尸'], ['wolf', 'Wolf', '狼'], ['pig', 'Pig', '猪'], ['golem', 'Iron Golem', '铁傀儡']],
     size: [['small', 'Small', '小'], ['medium', 'Medium', '中'], ['large', 'Large', '大']],
-    palette: [['orange', 'Orange', '橙'], ['auto', 'Auto', '自动'], ['blue', 'Blue', '蓝'], ['mono', 'Mono', '单色'], ['minecraft', 'Minecraft', 'Minecraft']],
+    palette: [['orange', 'Orange', '橙'], ['auto', 'Auto', '自动'], ['blue', 'Blue', '蓝'], ['mono', 'Mono', '单色']],
     bar: [['thin', 'Thin', '细'], ['medium', 'Medium', '中'], ['thick', 'Thick', '粗']],
   };
   function renderChips() {
-    $('character-row').hidden = !MINECRAFT_CAST.includes(state.mascot);
     for (const holder of document.querySelectorAll('[data-opt]')) {
       const key = holder.dataset.opt;
-      // "character" is just another way to set the mascot, scoped to the Minecraft cast.
-      const target = key === 'character' ? 'mascot' : key;
       holder.replaceChildren(...options[key].map(([value, en, zh]) => {
         const chip = document.createElement('button');
-        chip.className = `chip${state[target] === value ? ' on' : ''}`;
+        chip.className = `chip${state[key] === value ? ' on' : ''}`;
         chip.textContent = lang() === 'zh' ? zh : en;
-        chip.onclick = () => { state[target] = value; if (target === 'mascot' || key === 'size') rebuildHero(); render(); };
+        chip.onclick = () => { state[key] = value; if (key === 'mascot' || key === 'size') { rebuildHero(); rebuildEnergy(); } render(); };
         return chip;
       }));
     }
@@ -178,7 +178,7 @@
       takeOver();
       const preset = STYLES[b.dataset.style];
       state.mascot = preset.mascot; state.palette = preset.palette;
-      rebuildHero(); render();
+      rebuildHero(); rebuildEnergy(); render();
     });
   }
 
@@ -236,6 +236,16 @@
     return { canvas, m, kind: card.dataset.pet };
   });
 
+  // The five energy states side by side, drawn with the chosen mascot.
+  let energy = [];
+  function rebuildEnergy() {
+    energy = [...document.querySelectorAll('[data-energy]')].map(canvas => ({
+      canvas, state: canvas.dataset.energy,
+      m: G.create(state.mascot === 'none' ? 'crab' : state.mascot, { gridW: 24 }),
+    }));
+  }
+  rebuildEnergy();
+
   // ---- Frame clock -------------------------------------------------------
   let frame = 0;
   setInterval(() => {
@@ -244,6 +254,11 @@
     const props = { pose: state.pose, level: level() };
     if (!reduced) hero.tick(props);
     hero.paint(walker, props);
+    for (const { canvas, m, state: s } of energy) {
+      const props = s === 'rested' ? { pose: 'rested', level: 'ok' } : { pose: 'idle', level: s };
+      if (!reduced) m.tick(props);
+      m.paint(canvas, props);
+    }
     for (const { canvas, m } of minis) { if (!reduced) m.tick({ pose: 'idle', level: 'ok' }); m.paint(canvas, { pose: 'idle', level: 'ok' }); }
     for (const { canvas, m, kind } of pets) {
       // Each card cycles through moods so visitors see more than idle.

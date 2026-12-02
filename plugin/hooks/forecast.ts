@@ -31,7 +31,9 @@ export function forecast(history: History | undefined, now: number, opts: { look
   if (!history) return null;
   const recent = history.samples.filter(([t]) => now - t <= opts.lookbackMs);
   if (recent.length < 2) return null;
-  const span = recent[recent.length - 1][0] - recent[0][0];
+  const first = recent[0]!;
+  const latest = recent[recent.length - 1]!;
+  const span = latest[0] - first[0];
   if (span < opts.minSpanMs) return null;
   const n = recent.length;
   const mt = recent.reduce((s, [t]) => s + t, 0) / n;
@@ -40,7 +42,7 @@ export function forecast(history: History | undefined, now: number, opts: { look
   let den = 0;
   for (const [t, u] of recent) { num += (t - mt) * (u - mu); den += (t - mt) ** 2; }
   const perMs = den === 0 ? 0 : num / den;
-  const used = recent[n - 1][1];
+  const used = latest[1];
   const rate = perMs * 60_000;
   if (perMs <= 0) return { rate: 0, runoutAt: null, atReset: used, beforeReset: false };
   const runoutAt = now + (100 - used) / perMs;

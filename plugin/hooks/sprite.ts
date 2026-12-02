@@ -8,10 +8,13 @@ import type { GlowLevel, MascotPose, MascotProps } from './mascot-types';
 //   wave, hop, walk sideways, dance)
 // - eyes that follow the pointer while it hovers
 // - a click is a poke (a random reaction), quick back-and-forth is petting
-//   (hearts), and a double click opens settings
+//   (hearts), and a click opens settings
+// - energy that follows the 5-hour window (level): lively while there is plenty
+//   left, drowsy past 60%, sweating and pacing near the limit, flat out with an
+//   empty battery at 100%, and a burst of sparkles when the window resets
 
 export type Rect = [x: number, y: number, w: number, h: number, color: string];
-export type Action = 'blink' | 'look-left' | 'look-right' | 'wave' | 'hop' | 'walk' | 'dance';
+export type Action = 'blink' | 'look-left' | 'look-right' | 'wave' | 'hop' | 'walk' | 'dance' | 'doze';
 export type Reaction = 'hop' | 'hearts' | 'spin' | 'shy';
 export type DrawContext = {
   pose: MascotPose;
@@ -63,15 +66,29 @@ const pick = <T>(state: State, items: readonly (readonly [T, number])[]) => {
   const total = items.reduce((sum, [, w]) => sum + w, 0);
   let roll = random(state) * total;
   for (const [item, weight] of items) if ((roll -= weight) < 0) return item;
-  return items[items.length - 1][0];
+  return items[items.length - 1]![0];
 };
 const between = (state: State, min: number, max: number) => min + Math.floor(random(state) * (max - min + 1));
 
 const IDLE: readonly (readonly [Action, number])[] = [
   ['blink', 5], ['look-left', 3], ['look-right', 3], ['wave', 2], ['hop', 2], ['walk', 3], ['dance', 1],
 ];
+// What a mascot does when idle depends on how much of the 5-hour window is left.
+const IDLE_BY_LEVEL: Record<GlowLevel, readonly (readonly [Action, number])[]> = {
+  ok: IDLE, unknown: IDLE,
+  // Drowsy: long slow blinks, little moving about, no hops or dancing.
+  low: [['doze', 5], ['blink', 3], ['look-left', 2], ['look-right', 2], ['walk', 1], ['wave', 1]],
+  // Nervous: glancing about and pacing back and forth.
+  critical: [['look-left', 4], ['look-right', 4], ['walk', 5], ['blink', 2]],
+  out: [],
+};
+// Frames between idle actions: lively, drowsy, nervous.
+const GAP: Record<GlowLevel, [number, number]> = {
+  ok: [18, 70], unknown: [18, 70], low: [30, 90], critical: [4, 18], out: [18, 70],
+};
 const LENGTH: Record<Action, [number, number]> = {
   blink: [1, 2], 'look-left': [6, 14], 'look-right': [6, 14], wave: [6, 10], hop: [4, 4], walk: [10, 24], dance: [10, 16],
+  doze: [6, 12],
 };
 const REACTIONS: readonly (readonly [Reaction, number])[] = [['hop', 3], ['hearts', 3], ['spin', 2], ['shy', 2]];
 const REACTION_LENGTH: Record<Reaction, number> = { hop: 5, hearts: 12, spin: 8, shy: 10 };
@@ -89,29 +106,33 @@ export function fresh(): State {
 export function advance(state: State, props: MascotProps): State {
   const s = { ...state, frame: state.frame + 1 };
   if (s.reaction && s.frame - s.reactionAt >= REACTION_LENGTH[s.reaction]) s.reaction = null;
+  const level = props.level;
   if (s.action && s.frame >= s.actionEnd) {
     s.action = null;
-    s.nextAt = s.frame + between(s, 18, 70);
+    s.nextAt = s.frame + between(s, ...GAP[level]);
   }
   // Idle behaviour only while nothing else is going on.
-  const free = props.pose === 'idle' && !s.reaction && !s.hovered;
+  const out = level === 'out';
+  const free = props.pose === 'idle' && !out && !s.reaction && !s.hovered;
   if (!free && s.action && s.action !== 'blink') s.action = null;
   if (free && !s.action && s.frame >= s.nextAt) {
-    s.action = pick(s, IDLE);
+    s.action = pick(s, IDLE_BY_LEVEL[level]);
     s.actionAt = s.frame;
     s.actionEnd = s.frame + between(s, ...LENGTH[s.action]);
     if (s.action === 'walk') s.dir = s.x <= 1 ? 1 : s.x >= GRID_W - SPRITE_W - 1 ? -1 : random(s) < 0.5 ? -1 : 1;
   }
   // Blinks also happen on their own now and then.
-  if (!s.action && props.pose !== 'sleep' && random(s) < 0.025) {
+  if (!s.action && props.pose !== 'sleep' && !out && random(s) < (level === 'low' ? 0.05 : 0.025)) {
     s.action = 'blink';
     s.actionAt = s.frame;
     s.actionEnd = s.frame + 1;
   }
-  if (s.action === 'walk' && s.frame % 2 === 0) {
+  // Pacing is quick when nervous, an amble when drowsy.
+  const stride = level === 'critical' ? 1 : level === 'low' ? 3 : 2;
+  if (s.action === 'walk' && s.frame % stride === 0) {
     s.x += s.dir;
     if (s.x <= 0 || s.x >= GRID_W - SPRITE_W) s.dir = (-s.dir) as -1 | 1;
-  } else if (!s.action && s.frame % 3 === 0 && s.x !== HOME_X && props.pose !== 'sleep') {
+  } else if (!s.action && s.frame % 3 === 0 && s.x !== HOME_X && props.pose !== 'sleep' && !out) {
     // Wander back home.
     s.x += s.x < HOME_X ? 1 : -1;
   }
@@ -174,7 +195,10 @@ export function mascot(draw: (ctx: DrawContext) => Rect[]): ClientModule<MascotP
     const s = animated ? state : fresh();
     const column = 0.155 * props.scale;
     const row = 0.09 * props.scale;
-    const pose = animated ? props.pose : props.pose === 'sleep' ? 'sleep' : 'idle';
+    const asked = animated ? props.pose : props.pose === 'sleep' ? 'sleep' : 'idle';
+    // Out of quota: asleep until the reset, whatever else is going on.
+    // A reset after heavy use plays as a cheer, with sparkles added below.
+    const pose: MascotPose = props.level === 'out' ? 'sleep' : asked === 'rested' ? 'done' : asked;
     // Eyes: follow the pointer while it hovers, otherwise wherever the action looks.
     const spriteCenter = (s.x + SPRITE_W / 2) / GRID_W;
     const look: -1 | 0 | 1 = s.hovered
@@ -182,7 +206,8 @@ export function mascot(draw: (ctx: DrawContext) => Rect[]): ClientModule<MascotP
       : s.action === 'look-left' ? -1 : s.action === 'look-right' ? 1 : 0;
     const ctx: DrawContext = {
       pose, level: props.level, frame: s.frame, hovered: s.hovered, look,
-      action: pose === 'idle' ? s.action : s.action === 'blink' ? 'blink' : null,
+      // A doze is a long blink as far as the drawing goes.
+      action: pose === 'idle' ? (s.action === 'doze' ? 'blink' : s.action) : s.action === 'blink' ? 'blink' : null,
       t: s.reaction ? s.frame - s.reactionAt : s.frame - s.actionAt,
       reaction: s.reaction, walking: s.action === 'walk',
     };
@@ -206,6 +231,8 @@ export function mascot(draw: (ctx: DrawContext) => Rect[]): ClientModule<MascotP
       }
       rects = [...rects, ...hearts];
     }
+    if (props.level === 'out') rects = [...rects, ...battery(s.frame)];
+    if (asked === 'rested') rects = [...rects, ...sparkles(s.frame)];
     const top = 1 + lift;
     const children = rects.map(([x, y, w, h, color]) => Box({
       position: 'absolute', left: (s.x + x) * column, top: (top + y) * row, width: w * column,
@@ -224,3 +251,18 @@ export const zzz = (frame: number, color: string): Rect[] => [0, 1].flatMap(k =>
 });
 export const sweat = (frame: number, left: number, top: number): Rect[] =>
   (frame % 10 < 7 ? [[left, top + (frame % 10 < 4 ? 0 : 1), 1, 2, '#8ec5ff']] : []);
+
+// An empty battery over the mascot's head while the 5-hour window is used up.
+export const battery = (frame: number): Rect[] => {
+  const color = frame % 12 < 8 ? '#e0653f' : '#8a3f2a';
+  return [[0, 0, 4, 1, color], [0, 2, 4, 1, color], [0, 1, 1, 1, color], [3, 1, 1, 1, color], [4, 1, 1, 1, color]];
+};
+// Twinkles around the mascot when the window resets after heavy use.
+export const sparkles = (frame: number): Rect[] => ([[1, 1], [14, 0], [7, -1], [12, 6], [2, 7]] as const)
+  .flatMap(([x, y], k): Rect[] => {
+    const phase = (frame + k * 2) % 6;
+    if (phase > 3) return [];
+    const color = phase === 1 ? '#ffffff' : '#fff1b3';
+    return phase === 1 ? [[x, y, 1, 1, color], [x - 1, y, 1, 1, color], [x + 1, y, 1, 1, color], [x, y - 1, 1, 1, color], [x, y + 1, 1, 1, color]]
+      : [[x, y, 1, 1, color]];
+  });

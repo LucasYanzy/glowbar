@@ -13,7 +13,6 @@ import { addSample, forecast, LOOKBACK } from './forecast';
 import type { Forecast, History } from './forecast';
 import type { PaceLine } from './usage-card';
 import type { Settings } from './settings';
-import { blockyBarTiles } from './bar-layout';
 
 const display = atom({ plugin: 'glowbar', key: 'display' } as const, {
   now: 0, claude: waiting,
@@ -67,18 +66,14 @@ type Session = {
 const patches: Record<string, Partial<Settings>> = {
   'mascot:crab': { mascot: 'crab' }, 'mascot:firefly': { mascot: 'firefly' },
   'mascot:bot': { mascot: 'bot' }, 'mascot:none': { mascot: 'none' },
-  'character:steve': { mascot: 'steve' }, 'character:spider': { mascot: 'spider' },
-  'character:enderman': { mascot: 'enderman' }, 'character:zombie': { mascot: 'zombie' },
-  'character:wolf': { mascot: 'wolf' }, 'character:pig': { mascot: 'pig' }, 'character:golem': { mascot: 'golem' },
   'size:small': { size: 'small' }, 'size:medium': { size: 'medium' }, 'size:large': { size: 'large' },
   'bar:thin': { bar: 'thin' }, 'bar:medium': { bar: 'medium' }, 'bar:thick': { bar: 'thick' },
   'inset:small': { inset: 'small' }, 'inset:medium': { inset: 'medium' }, 'inset:large': { inset: 'large' },
   'theme:auto': { theme: 'auto' }, 'theme:orange': { theme: 'orange' }, 'theme:blue': { theme: 'blue' },
-  'theme:mono': { theme: 'mono' }, 'theme:minecraft': { theme: 'minecraft' },
-  // One-tap presets that set a mascot and a palette together. Claude Code,
-  // Codex, a mono firefly, or the Minecraft cast on grass-block bars.
+  'theme:mono': { theme: 'mono' },
+  // One-tap presets that set a mascot and a palette together.
   'style:claude': { mascot: 'crab', theme: 'orange' }, 'style:codex': { mascot: 'bot', theme: 'blue' },
-  'style:fireflyMono': { mascot: 'firefly', theme: 'mono' }, 'style:minecraft': { mascot: 'steve', theme: 'minecraft' },
+  'style:firefly': { mascot: 'firefly', theme: 'mono' },
   'alerts:on': { alerts: true }, 'alerts:off': { alerts: false },
   'motion:on': { motion: true }, 'motion:off': { motion: false },
   'language:auto': { language: 'auto' }, 'language:zh': { language: 'zh' }, 'language:en': { language: 'en' },
@@ -86,14 +81,12 @@ const patches: Record<string, Partial<Settings>> = {
 
 // Which style preset (if any) matches the current mascot + palette, so its
 // chip shows active; a hand-picked combo simply leaves none highlighted.
-function styleOf(settings: Settings): 'claude' | 'codex' | 'fireflyMono' | 'minecraft' | null {
-  if (settings.theme === 'minecraft') return 'minecraft';
+function styleOf(settings: Settings): 'claude' | 'codex' | 'firefly' | null {
   if (settings.mascot === 'bot' && settings.theme === 'blue') return 'codex';
-  if (settings.mascot === 'firefly' && settings.theme === 'mono') return 'fireflyMono';
+  if (settings.mascot === 'firefly' && settings.theme === 'mono') return 'firefly';
   if (settings.mascot === 'crab' && settings.theme === 'orange') return 'claude';
   return null;
 }
-const MINECRAFT_CAST = ['steve', 'spider', 'enderman', 'zombie', 'wolf', 'pig', 'golem'] as const;
 
 async function change($: EngineInterface, session: Session, patch: Partial<Settings>) {
   session.settings = { ...session.settings, ...patch };
@@ -104,7 +97,7 @@ async function change($: EngineInterface, session: Session, patch: Partial<Setti
 // Settings open in the desktop app's own pane: never clipped by the space
 // beside the composer, and with native buttons.
 const SETTINGS_PANE = 'glowbar-settings';
-export const VERSION = '2.16.0';
+export const VERSION = '2.17.0';
 
 // A short log of what happened when settings were asked for, in a file anyone
 // can read when something doesn't open.
@@ -188,15 +181,17 @@ function segments(width: number): Segment[] {
   return [...left, { left: n * cap, width: width - 2 * n * cap, scale: 1 }, ...right];
 }
 
-// /glowbar demo: sixteen seconds that walk through everything Glowbar shows.
+// /glowbar demo: sixteen seconds through one 5-hour window. Claude works while
+// usage climbs; the mascot gets drowsy past 60%, sweats and paces past 85%,
+// is flat out at 100%, and cheers when the window resets.
 const DEMO_MS = 16_000;
 function demoFrame(elapsed: number) {
   const s = elapsed / 1000;
-  const ramp = Math.min(1, s / 6);
-  const used5 = Math.round(100 * ramp);
-  const used1 = Math.round(48 * ramp);
-  const pose: MascotPose = s < 5 ? 'working' : s < 6.5 ? 'done' : s >= 11 && s < 14 ? 'sleep' : 'idle';
-  const card = s >= 6.5 && s < 11;
+  const used5 = s < 4 ? Math.round(55 * s / 4) : s < 7 ? 55 + Math.round(25 * (s - 4) / 3)
+    : s < 10 ? 80 + Math.round(20 * (s - 7) / 3) : s < 12.5 ? 100 : 3;
+  const used1 = Math.round(48 * Math.min(1, s / 10));
+  const pose: MascotPose = s < 4 ? 'working' : s >= 12.5 && s < 14.5 ? 'rested' : 'idle';
+  const card = s >= 5 && s < 10;
   return { used5, used1, pose, card };
 }
 
@@ -237,6 +232,11 @@ function sample($: EngineInterface, session: Session, windows: Quota[], now: num
   for (const window of windows) {
     const before = session.history[window.duration];
     const after = addSample(before, now, window.used, window.reset ? window.reset * 1000 : null);
+    // A fresh 5-hour window after heavy use: the mascot perks up.
+    const last = before?.samples[before.samples.length - 1];
+    if (window.duration === 300 && last && last[1] >= 60 && window.used < 20 && after.samples.length === 1) {
+      react($, session, 'rested', 4_000);
+    }
     if (!before || after.reset !== before.reset || after.samples.length !== before.samples.length) {
       session.history[window.duration] = after;
       changed = true;
@@ -339,22 +339,13 @@ async function start($: EngineInterface, session: Session) {
     diag($, session, `Glowbar ${VERSION} started`);
     await update($, display, current => ({ ...current, now }));
     schedule($, session);
-    // Say once how Glowbar works. The key changes when the clicks change
-    // (2.15: the mascot opens settings), so people who learned the old way hear it too.
-    if (!(await $.store.get('onboarded-2.15').catch(() => true))) {
+    // Say once how Glowbar works. The key changes when what to know changes
+    // (2.17: the mascot's energy is the 5-hour window), so everyone hears it once.
+    if (!(await $.store.get('onboarded-2.17').catch(() => true))) {
       const zh = resolveLanguage(session.settings.language) === 'zh';
-      $.ui.toast(zh ? 'Glowbar：鼠标放在用量条上看用量，点一下吉祥物直接打开设置。'
-        : 'Glowbar: hover the bars for your usage; click the mascot for settings.');
-      await $.store.set('onboarded-2.15', true).catch(() => undefined);
-    }
-    // 2.16: a one-time note, on first install and once after updating, about
-    // the new Style row and the Minecraft cast — a short tutorial either way.
-    if (!(await $.store.get('onboarded-2.16').catch(() => true))) {
-      const zh = resolveLanguage(session.settings.language) === 'zh';
-      $.ui.toast(zh
-        ? 'Glowbar 2.16：设置里新增"风格"，一键切换 Claude／Codex／萤火虫 Mono／Minecraft；Minecraft 风格下还能换史蒂夫等 7 个角色。点吉祥物打开设置，或输入 /glowbar demo 看效果。'
-        : 'Glowbar 2.16: a new Style row in settings — one tap for Claude, Codex, Firefly Mono or Minecraft (7 characters to pick from). Click the mascot to open settings, or run /glowbar demo to preview.');
-      await $.store.set('onboarded-2.16', true).catch(() => undefined);
+      $.ui.toast(zh ? 'Glowbar：悬停用量条看用量，点吉祥物打开设置。吉祥物越困，5 小时额度用得越多。'
+        : 'Glowbar: hover the bars for usage; click the mascot for settings. The sleepier it looks, the more of your 5-hour window is used.');
+      await $.store.set('onboarded-2.17', true).catch(() => undefined);
     }
     session.clockTimer = $.clock.every(30_000, async () => {
       const now = await $.clock.now();
@@ -438,26 +429,24 @@ export const register: Register = (on, options) => {
         }
         await update($, display, current => ({ ...current, now }));
       });
-      return { text: zh ? 'Glowbar 演示开始（16 秒）：用量从 0 涨到 100%，变色、工作、完成、冒汗、睡觉。'
-        : 'Glowbar demo (16 s): usage climbs to 100%, colors change, the mascot works, cheers, sweats and naps.' };
+      return { text: zh ? 'Glowbar 演示（16 秒）：一个 5 小时周期。用量涨到 60% 吉祥物开始犯困，85% 冒汗踱步，100% 趴下，重置后满血欢呼。'
+        : 'Glowbar demo (16 s): one 5-hour window. Past 60% the mascot gets drowsy, past 85% it sweats and paces, at 100% it is flat out, and it cheers when the window resets.' };
     }
     if (e.args.trim() === 'tutorial' || e.args.trim() === 'help') {
       return { text: zh
         ? [
           '**Glowbar 教程**',
-          '1. 两条细线贴在输入框上沿：下面是 5 小时额度，上面是每周额度。悬停看精确用量和重置时间；点一下用量条让卡片一直开着。',
-          '2. 点一下吉祥物，直接打开设置——全部设置都在一页里，点哪个立即生效。',
-          '3. 设置里第一行是**风格**：Claude、Codex、萤火虫 Mono、Minecraft，一键换好吉祥物和配色；Minecraft 风格下用量条会变成一格格草方块，还能在"角色"里换史蒂夫、蜘蛛、末影人、僵尸、狼、猪、铁傀儡。',
-          '4. 想看全部效果不用等真实用量变化：输入 `/glowbar demo`。',
-          '随时输入 `/glowbar tutorial` 再看一遍。',
+          '1. **用量条**：两条细线贴在输入框上沿，下面是 5 小时额度，上面是每周额度。悬停看已用多少、几点重置；点一下用量条让卡片一直开着。',
+          '2. **吉祥物就是你的 5 小时额度**：用得少时活蹦乱跳；过 60% 开始犯困、慢慢眨眼；过 85% 冒汗、来回踱步；用完了趴下，头顶亮一个空电池；额度重置时满血欢呼。',
+          '3. **设置**：点一下吉祥物。第一行"风格"一键换吉祥物和配色（Claude、Codex、萤火），也可以在下面单独选。',
+          '4. **演示**：输入 `/glowbar demo`，16 秒看完整个周期。',
         ].join('\n')
         : [
           '**Glowbar tutorial**',
-          "1. Two thin bars sit along the composer's top edge: the 5-hour window below, the weekly one above. Hover for exact usage and reset times; click the bars to keep the card open.",
-          '2. Click the mascot to open settings right away — everything on one page, each choice applies at once.',
-          '3. The first row is **Style**: Claude, Codex, Firefly Mono or Minecraft, one tap for a mascot and a palette together; the Minecraft style turns the bars into chunky grass-block tiles, and its own Character row lets you pick Steve, a spider, an enderman, a zombie, a wolf, a pig or an iron golem.',
-          '4. See it all without waiting for real usage: run `/glowbar demo`.',
-          'Run `/glowbar tutorial` any time to see this again.',
+          "1. **Bars**: two thin lines on the composer's top edge, the 5-hour window below and the week above. Hover for how much is used and when it resets; click the bars to keep the card open.",
+          '2. **The mascot is your 5-hour window**: lively while there is plenty left; drowsy with slow blinks past 60%; sweating and pacing past 85%; flat out with an empty battery at 100%; and cheering when the window resets.',
+          '3. **Settings**: click the mascot. The first row, Style, sets the mascot and colors in one tap (Claude, Codex, Firefly); the rows below pick them separately.',
+          '4. **Demo**: run `/glowbar demo` to watch a whole window in 16 seconds.',
         ].join('\n') };
     }
     const placed = await openSettings($, session, 'command');
@@ -557,18 +546,15 @@ export const register: Register = (on, options) => {
     const style = styleOf(settings);
     const rows: Row[] = [
       { id: 'style', title: t.style, choices: ([['claude', t.styleClaude], ['codex', t.styleCodex],
-        ['fireflyMono', t.styleFireflyMono], ['minecraft', t.styleMinecraft]] as const)
+        ['firefly', t.styleFirefly]] as const)
         .map(([value, label]) => ({ label, value, active: style === value })) },
       { id: 'mascot', title: t.mascot, choices: (['crab', 'firefly', 'bot', 'none'] as const).map(kind => (
         { label: t[kind], value: kind, active: settings.mascot === kind })) },
-      ...(settings.theme === 'minecraft' ? [{ id: 'character', title: t.character, choices: MINECRAFT_CAST.map(kind => (
-        { label: t[kind], value: kind, active: settings.mascot === kind })) }] : []),
       { id: 'size', title: t.size, choices: (['small', 'medium', 'large'] as const).map(size => (
         { label: t[size], value: size, active: settings.size === size })) },
       { id: 'motion', title: t.motion, choices: [
         { label: t.on, value: 'on', active: settings.motion }, { label: t.off, value: 'off', active: !settings.motion }] },
-      { id: 'theme', title: t.theme, choices: ([['orange', t.orange], ['auto', t.themeAuto], ['blue', t.blue],
-        ['mono', t.mono], ['minecraft', t.minecraft]] as const)
+      { id: 'theme', title: t.theme, choices: ([['orange', t.orange], ['auto', t.themeAuto], ['blue', t.blue], ['mono', t.mono]] as const)
         .map(([value, label]) => ({ label, value, active: settings.theme === value })) },
       { id: 'bar', title: t.bar, choices: ([['thin', t.thin], ['medium', t.medium], ['thick', t.thick]] as const)
         .map(([value, label]) => ({ label, value, active: settings.bar === value })) },
@@ -637,7 +623,10 @@ export const register: Register = (on, options) => {
       : short === null ? null : forecast(session.history[300], data.now, LOOKBACK[300]);
     const pace1: Forecast | null = demo || weekly === null ? null : forecast(session.history[10080], data.now, LOOKBACK[10080]);
     const soon = pace5?.beforeReset && pace5.runoutAt !== null && pace5.runoutAt - data.now <= 30 * 60_000;
-    const level: GlowLevel = short === null ? 'unknown' : short >= 85 || soon ? 'critical' : short >= 60 ? 'low' : 'ok';
+    // Either window used up means no Claude until a reset: flat out.
+    const exhausted = (short ?? 0) >= 100 || (weekly ?? 0) >= 100;
+    const level: GlowLevel = exhausted ? 'out' : short === null ? 'unknown'
+      : short >= 85 || soon ? 'critical' : short >= 60 ? 'low' : 'ok';
     const resetOf = (duration: number, f: Forecast | null) => (demo
       ? data.now + (duration === 300 ? 75 * 60_000 : 4 * 86_400_000)
       : session.history[duration]?.reset ?? (f?.runoutAt ?? data.now));
@@ -645,7 +634,7 @@ export const register: Register = (on, options) => {
       const risky = ([['5h', 300, pace5], ['1w', 10080, pace1]] as const)
         .filter(([, , f]) => f?.beforeReset && f.runoutAt !== null)
         .sort((a, b) => (a[2]!.runoutAt! - b[2]!.runoutAt!));
-      if (risky.length) {
+      if (risky[0]) {
         const [label, duration, f] = risky[0];
         return { tone: 'warn', text: t.paceRunout(label, clockText(f!.runoutAt!, data.now, t), spanText(resetOf(duration, f) - f!.runoutAt!, t)) };
       }
@@ -654,9 +643,6 @@ export const register: Register = (on, options) => {
     })();
     const projected: Record<string, number | null> = { '5h': pace5?.atReset ?? null, '1w': pace1?.atReset ?? null };
     const barHeight = thickness[settings.bar];
-    // The Minecraft theme trades the smooth taper for a row of chunky
-    // grass-block tiles, filled left to right like an in-game meter.
-    const blocky = settings.theme === 'minecraft';
     const bars = [
       { duration: 300, label: '5h', used: short, bottom: 0, colors: palette.fill },
       { duration: 10080, label: '1w', used: weekly, bottom: barHeight + 0.065, colors: palette.week },
@@ -692,14 +678,11 @@ export const register: Register = (on, options) => {
     // Settings beside the composer: the most used rows first, as many as fit.
     const allRows: SettingsRow[] = [
       { id: 'style', title: t.style, choices: ([['claude', t.styleClaude], ['codex', t.styleCodex],
-        ['fireflyMono', t.styleFireflyMono], ['minecraft', t.styleMinecraft]] as const)
+        ['firefly', t.styleFirefly]] as const)
         .map(([value, label]) => ({ label, value, active: style === value })) },
       { id: 'mascot', title: t.mascot, choices: (['crab', 'firefly', 'bot', 'none'] as const).map(kind => (
         { label: t[kind], value: kind, active: settings.mascot === kind })) },
-      ...(settings.theme === 'minecraft' ? [{ id: 'character', title: t.character, choices: MINECRAFT_CAST.map(kind => (
-        { label: t[kind], value: kind, active: settings.mascot === kind })) }] : []),
-      { id: 'theme', title: t.theme, choices: ([['orange', t.orange], ['auto', t.themeAuto], ['blue', t.blue],
-        ['mono', t.mono], ['minecraft', t.minecraft]] as const)
+      { id: 'theme', title: t.theme, choices: ([['orange', t.orange], ['auto', t.themeAuto], ['blue', t.blue], ['mono', t.mono]] as const)
         .map(([value, label]) => ({ label, value, active: settings.theme === value })) },
       { id: 'size', title: t.size, choices: (['small', 'medium', 'large'] as const).map(size => (
         { label: t[size], value: size, active: settings.size === size })) },
@@ -745,18 +728,6 @@ export const register: Register = (on, options) => {
           const empty = used === null ? palette.empty : palette.track;
           // A ghost from today's fill to where this pace reaches by reset.
           const ahead = used === null || projected[label] === null ? 0 : width * projected[label]! / 100;
-          if (blocky) {
-            const tiles = blockyBarTiles({ label, width, height, filled, ahead, fillColor: color, ghostColor: palette.ghost, trackColor: empty });
-            return (
-              <Box key={`bar-${label}`} position="absolute" anchor="above" bottom={bottom + edgeOffset}
-                right={right} width={width} height={height} padding={0}>
-                {tiles.map(tile => (
-                  <Box key={tile.key} position="absolute" top={0} left={tile.left}
-                    width={tile.width} height={tile.height} padding={0} backgroundColor={tile.backgroundColor} />
-                ))}
-              </Box>
-            );
-          }
           return (
             <Box key={`bar-${label}`} position="absolute" anchor="above" bottom={bottom + edgeOffset}
               right={right} width={width} height={height} padding={0}>
@@ -792,20 +763,6 @@ export const register: Register = (on, options) => {
             {settings.mascot === 'firefly' && <Client key="mascot" module="./firefly.ts" width={mascotWidth}
               height={mascotHeight} props={mascotProps} />}
             {settings.mascot === 'bot' && <Client key="mascot" module="./bot.ts" width={mascotWidth}
-              height={mascotHeight} props={mascotProps} />}
-            {settings.mascot === 'steve' && <Client key="mascot" module="./steve.ts" width={mascotWidth}
-              height={mascotHeight} props={mascotProps} />}
-            {settings.mascot === 'spider' && <Client key="mascot" module="./spider.ts" width={mascotWidth}
-              height={mascotHeight} props={mascotProps} />}
-            {settings.mascot === 'enderman' && <Client key="mascot" module="./enderman.ts" width={mascotWidth}
-              height={mascotHeight} props={mascotProps} />}
-            {settings.mascot === 'zombie' && <Client key="mascot" module="./zombie.ts" width={mascotWidth}
-              height={mascotHeight} props={mascotProps} />}
-            {settings.mascot === 'wolf' && <Client key="mascot" module="./wolf.ts" width={mascotWidth}
-              height={mascotHeight} props={mascotProps} />}
-            {settings.mascot === 'pig' && <Client key="mascot" module="./pig.ts" width={mascotWidth}
-              height={mascotHeight} props={mascotProps} />}
-            {settings.mascot === 'golem' && <Client key="mascot" module="./golem.ts" width={mascotWidth}
               height={mascotHeight} props={mascotProps} />}
           </Box>
         )}

@@ -2,7 +2,7 @@
 // resolves against the active theme, so everything follows light and dark mode
 // and the person's own Claude theme. The others pin a fixed look.
 
-export type ThemeChoice = 'auto' | 'orange' | 'blue' | 'mono' | 'minecraft';
+export type ThemeChoice = 'auto' | 'orange' | 'blue' | 'mono';
 
 export type Palette = {
   // Under 60%, 60–85%, 85% and over. Each theme stays in its own hue and gets
@@ -58,17 +58,6 @@ export const palettes: Record<ThemeChoice, Palette> = {
     card: 'inverseText', border: ['inverseText', 'inactive', 'subtle', 'promptBorder'],
     text: 'text', dim: 'inactive', muted: 'subtle',
     chip: 'inverseText', chipHover: 'subtle', chipActive: 'text', chipActiveText: 'inverseText',
-  },
-  // Grass greens that brighten toward "full daylight"; the fill itself is
-  // drawn as a row of chunky grass-block tiles (see register.tsx), so these
-  // are the tile tones rather than a smooth gradient.
-  minecraft: {
-    fill: ['#4f8a2e', '#5fae36', '#79c93f'],
-    week: ['#6b8f4a', '#8bb563', '#a9d184'],
-    track: '#4b3523', empty: '#5b5b5b', ghost: '#c9a227',
-    card: '#313131', border: ['#c6c6c6', '#8b8b8b', '#373737', '#1c1c1c'],
-    text: '#f2f2f2', dim: '#b0ada6', muted: '#8b8b8b',
-    chip: '#4b4b4b', chipHover: '#5e5e5e', chipActive: '#5fae36', chipActiveText: '#1c1c1c',
   },
 };
 

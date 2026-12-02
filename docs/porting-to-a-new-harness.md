@@ -43,8 +43,7 @@ to copy.
 
 **Tier 2 — the usage panel.** `server/index.cjs` + `server/dashboard.html`
 is an MCP server with one tool, `glowbar_get`, that returns a UI resource
-(`server/dashboard.html`, with its own Claude/Codex/Mono/Minecraft colour
-picker). Any MCP client that can render a tool's UI resource can show this
+(`server/dashboard.html`). Any MCP client that can render a tool's UI resource can show this
 panel, unmodified. This is the tier a new host's manifest almost always
 means, and it's also the ceiling: no bars, no mascot, just the panel.
 
