@@ -2,17 +2,19 @@ import { atom, read, update } from 'claude-code';
 import type { EngineInterface, Register, SessionRateLimit, Timer } from 'claude-code';
 import { claudeWindows, composerWindows, describeQuota, toStatusLine, waiting, windowUsage } from './quota';
 import type { Display, Provider, Quota } from './quota';
-import type { GlowLevel, MascotPose } from './mascot-types';
-import { insets, resolveLanguage, restore, seed, sizes, strings, thickness } from './settings';
+import type { GlowLevel, MascotKind, MascotPose } from './mascot-types';
+import { MINECRAFT_MASCOTS } from './mascot-types';
+import { blockHeights, insets, resolveLanguage, restore, seed, sizes, strings, thickness } from './settings';
 import { palettes, tone } from './palette';
 import type { UsageRow } from './usage-card';
 import { GRID_H, GRID_W } from './sprite';
 import type { SettingsRow } from './settings-card';
-import { TWO_COLUMNS_FROM } from './settings-card';
+import { COLUMN_GAP, LABEL_COLUMNS, TWO_COLUMNS_FROM, wrapRows } from './settings-card';
 import { addSample, forecast, LOOKBACK } from './forecast';
 import type { Forecast, History } from './forecast';
 import type { PaceLine } from './usage-card';
 import type { Settings } from './settings';
+import { grassBar, xpBar } from './bar-layout';
 
 const display = atom({ plugin: 'glowbar', key: 'display' } as const, {
   now: 0, claude: waiting,
@@ -70,10 +72,12 @@ const patches: Record<string, Partial<Settings>> = {
   'bar:thin': { bar: 'thin' }, 'bar:medium': { bar: 'medium' }, 'bar:thick': { bar: 'thick' },
   'inset:small': { inset: 'small' }, 'inset:medium': { inset: 'medium' }, 'inset:large': { inset: 'large' },
   'theme:auto': { theme: 'auto' }, 'theme:orange': { theme: 'orange' }, 'theme:blue': { theme: 'blue' },
-  'theme:mono': { theme: 'mono' },
-  // One-tap presets that set a mascot and a palette together.
+  'theme:mono': { theme: 'mono' }, 'theme:minecraft': { theme: 'minecraft' },
+  // One-tap presets that set a mascot and a palette together. Minecraft also
+  // turns the bars into grass blocks and an experience bar.
   'style:claude': { mascot: 'crab', theme: 'orange' }, 'style:codex': { mascot: 'bot', theme: 'blue' },
-  'style:firefly': { mascot: 'firefly', theme: 'mono' },
+  'style:firefly': { mascot: 'firefly', theme: 'mono' }, 'style:minecraft': { mascot: 'steve', theme: 'minecraft' },
+  ...Object.fromEntries(MINECRAFT_MASCOTS.flatMap(kind => [[`character:${kind}`, { mascot: kind }], [`mascot:${kind}`, { mascot: kind }]])),
   'alerts:on': { alerts: true }, 'alerts:off': { alerts: false },
   'motion:on': { motion: true }, 'motion:off': { motion: false },
   'language:auto': { language: 'auto' }, 'language:zh': { language: 'zh' }, 'language:en': { language: 'en' },
@@ -81,7 +85,8 @@ const patches: Record<string, Partial<Settings>> = {
 
 // Which style preset (if any) matches the current mascot + palette, so its
 // chip shows active; a hand-picked combo simply leaves none highlighted.
-function styleOf(settings: Settings): 'claude' | 'codex' | 'firefly' | null {
+function styleOf(settings: Settings): 'claude' | 'codex' | 'firefly' | 'minecraft' | null {
+  if (settings.theme === 'minecraft') return 'minecraft';
   if (settings.mascot === 'bot' && settings.theme === 'blue') return 'codex';
   if (settings.mascot === 'firefly' && settings.theme === 'mono') return 'firefly';
   if (settings.mascot === 'crab' && settings.theme === 'orange') return 'claude';
@@ -97,7 +102,8 @@ async function change($: EngineInterface, session: Session, patch: Partial<Setti
 // Settings open in the desktop app's own pane: never clipped by the space
 // beside the composer, and with native buttons.
 const SETTINGS_PANE = 'glowbar-settings';
-export const VERSION = '2.17.0';
+export const VERSION = '2.18.0';
+const isMinecraft = (kind: MascotKind | 'none'): boolean => (MINECRAFT_MASCOTS as readonly string[]).includes(kind);
 
 // A short log of what happened when settings were asked for, in a file anyone
 // can read when something doesn't open.
@@ -340,12 +346,12 @@ async function start($: EngineInterface, session: Session) {
     await update($, display, current => ({ ...current, now }));
     schedule($, session);
     // Say once how Glowbar works. The key changes when what to know changes
-    // (2.17: the mascot's energy is the 5-hour window), so everyone hears it once.
-    if (!(await $.store.get('onboarded-2.17').catch(() => true))) {
+    // (2.18: the Minecraft style and its grass-block bar), so everyone hears it once.
+    if (!(await $.store.get('onboarded-2.18').catch(() => true))) {
       const zh = resolveLanguage(session.settings.language) === 'zh';
-      $.ui.toast(zh ? 'Glowbar：悬停用量条看用量，点吉祥物打开设置。吉祥物越困，5 小时额度用得越多。'
-        : 'Glowbar: hover the bars for usage; click the mascot for settings. The sleepier it looks, the more of your 5-hour window is used.');
-      await $.store.set('onboarded-2.17', true).catch(() => undefined);
+      $.ui.toast(zh ? 'Glowbar：悬停用量条看用量，点吉祥物打开设置。吉祥物越困，5 小时额度用得越多。设置里的"风格"可以换成 Minecraft：用量条变成草方块。'
+        : 'Glowbar: hover the bars for usage; click the mascot for settings. The sleepier it looks, the more of your 5-hour window is used. Pick the Minecraft style in settings for a grass-block bar.');
+      await $.store.set('onboarded-2.18', true).catch(() => undefined);
     }
     session.clockTimer = $.clock.every(30_000, async () => {
       const now = await $.clock.now();
@@ -438,15 +444,17 @@ export const register: Register = (on, options) => {
           '**Glowbar 教程**',
           '1. **用量条**：两条细线贴在输入框上沿，下面是 5 小时额度，上面是每周额度。悬停看已用多少、几点重置；点一下用量条让卡片一直开着。',
           '2. **吉祥物就是你的 5 小时额度**：用得少时活蹦乱跳；过 60% 开始犯困、慢慢眨眼；过 85% 冒汗、来回踱步；用完了趴下，头顶亮一个空电池；额度重置时满血欢呼。',
-          '3. **设置**：点一下吉祥物。第一行"风格"一键换吉祥物和配色（Claude、Codex、萤火），也可以在下面单独选。',
-          '4. **演示**：输入 `/glowbar demo`，16 秒看完整个周期。',
+          '3. **设置**：点一下吉祥物。第一行"风格"一键换吉祥物和配色（Claude、Codex、萤火、Minecraft），也可以在下面单独选。',
+          '4. **Minecraft 风格**：5 小时用量条变成一排草方块，用多少铺多少块，用得越多草越枯黄；每周用量变成上面的绿色经验条。"角色"一行可以换史蒂夫、苦力怕、僵尸、末影人、蜘蛛、猪、狼、铁傀儡。',
+          '5. **演示**：输入 `/glowbar demo`，16 秒看完整个周期。',
         ].join('\n')
         : [
           '**Glowbar tutorial**',
           "1. **Bars**: two thin lines on the composer's top edge, the 5-hour window below and the week above. Hover for how much is used and when it resets; click the bars to keep the card open.",
           '2. **The mascot is your 5-hour window**: lively while there is plenty left; drowsy with slow blinks past 60%; sweating and pacing past 85%; flat out with an empty battery at 100%; and cheering when the window resets.',
-          '3. **Settings**: click the mascot. The first row, Style, sets the mascot and colors in one tap (Claude, Codex, Firefly); the rows below pick them separately.',
-          '4. **Demo**: run `/glowbar demo` to watch a whole window in 16 seconds.',
+          '3. **Settings**: click the mascot. The first row, Style, sets the mascot and colors in one tap (Claude, Codex, Firefly, Minecraft); the rows below pick them separately.',
+          '4. **Minecraft style**: the 5-hour bar becomes a row of grass blocks, one placed for every bit used, the grass drying out as it fills; the week becomes the green experience bar above it. The Character row picks Steve, a creeper, a zombie, an enderman, a spider, a pig, a wolf or an iron golem.',
+          '5. **Demo**: run `/glowbar demo` to watch a whole window in 16 seconds.',
         ].join('\n') };
     }
     const placed = await openSettings($, session, 'command');
@@ -476,8 +484,9 @@ export const register: Register = (on, options) => {
       e = { ...e, data: action };
     }
     if (e.data === 'glowbar:miss') return {};
+    // A row continued on another line has an id like character~2.
     const patch = typeof e.data === 'string' && e.data.startsWith('glowbar:set:')
-      ? patches[e.data.slice('glowbar:set:'.length)] : undefined;
+      ? patches[e.data.slice('glowbar:set:'.length).replace(/~\d+:/, ':')] : undefined;
     if (session.active && e.surface === 'desktop' && patch) {
       await change($, session, patch);
       return {};
@@ -546,15 +555,17 @@ export const register: Register = (on, options) => {
     const style = styleOf(settings);
     const rows: Row[] = [
       { id: 'style', title: t.style, choices: ([['claude', t.styleClaude], ['codex', t.styleCodex],
-        ['firefly', t.styleFirefly]] as const)
+        ['firefly', t.styleFirefly], ['minecraft', t.styleMinecraft]] as const)
         .map(([value, label]) => ({ label, value, active: style === value })) },
+      ...(settings.theme === 'minecraft' || isMinecraft(settings.mascot) ? [{ id: 'character', title: t.character,
+        choices: MINECRAFT_MASCOTS.map(kind => ({ label: t[kind], value: kind, active: settings.mascot === kind })) }] : []),
       { id: 'mascot', title: t.mascot, choices: (['crab', 'firefly', 'bot', 'none'] as const).map(kind => (
         { label: t[kind], value: kind, active: settings.mascot === kind })) },
       { id: 'size', title: t.size, choices: (['small', 'medium', 'large'] as const).map(size => (
         { label: t[size], value: size, active: settings.size === size })) },
       { id: 'motion', title: t.motion, choices: [
         { label: t.on, value: 'on', active: settings.motion }, { label: t.off, value: 'off', active: !settings.motion }] },
-      { id: 'theme', title: t.theme, choices: ([['orange', t.orange], ['auto', t.themeAuto], ['blue', t.blue], ['mono', t.mono]] as const)
+      { id: 'theme', title: t.theme, choices: ([['orange', t.orange], ['auto', t.themeAuto], ['blue', t.blue], ['mono', t.mono], ['minecraft', t.minecraft]] as const)
         .map(([value, label]) => ({ label, value, active: settings.theme === value })) },
       { id: 'bar', title: t.bar, choices: ([['thin', t.thin], ['medium', t.medium], ['thick', t.thick]] as const)
         .map(([value, label]) => ({ label, value, active: settings.bar === value })) },
@@ -642,17 +653,27 @@ export const register: Register = (on, options) => {
       return { tone: 'muted', text: t.paceLearning };
     })();
     const projected: Record<string, number | null> = { '5h': pace5?.atReset ?? null, '1w': pace1?.atReset ?? null };
-    const barHeight = thickness[settings.bar];
+    // The Minecraft style draws a row of grass blocks for the 5-hour window and
+    // an experience bar for the week; a block is square, so its width in
+    // columns follows from its height in rows (a column is 0.58 of a row).
+    const blocky = settings.theme === 'minecraft';
+    const blockHeight = blockHeights[settings.bar];
+    const xpHeight = Math.max(0.1, blockHeight * 0.3);
+    const barHeight = blocky ? blockHeight : thickness[settings.bar];
     const bars = [
       { duration: 300, label: '5h', used: short, bottom: 0, colors: palette.fill },
-      { duration: 10080, label: '1w', used: weekly, bottom: barHeight + 0.065, colors: palette.week },
+      { duration: 10080, label: '1w', used: weekly, bottom: barHeight + (blocky ? 0.08 : 0.065), colors: palette.week },
     ];
+    const stackHeight = blocky ? blockHeight + 0.08 + xpHeight : 2 * barHeight + 0.065;
     // The hover zone covers both bars and a little above them, so it is easy to hit.
-    const zoneHeight = Math.max(0.8, 2 * barHeight + 0.5);
+    const zoneHeight = Math.max(0.8, stackHeight + 0.4);
     const hoverBottom = Math.max(0, edgeOffset) - 0.1;
     // The mascot's region is wider than the sprite so it can walk about.
     const mascotWidth = GRID_W * 0.155 * scale;
     const mascotHeight = GRID_H * 0.09 * scale;
+    // On grass blocks the mascot stands on the blocks; the experience bar
+    // stops short of it. A sprite's feet are one pixel above its region's bottom.
+    const mascotBottom = blocky ? blockHeight - 0.09 * scale + 0.01 : 0.30;
     const cardBottom = Math.max(0.6, 0.38 + edgeOffset + mascotHeight);
     // While a card slides in it rises the last third of a row into place.
     const rise = (3 - session.cardStep) * 0.12;
@@ -676,13 +697,15 @@ export const register: Register = (on, options) => {
     const mascotProps = { pose, scale, motion, level };
     const style = styleOf(settings);
     // Settings beside the composer: the most used rows first, as many as fit.
-    const allRows: SettingsRow[] = [
+    const settingsRows: SettingsRow[] = [
       { id: 'style', title: t.style, choices: ([['claude', t.styleClaude], ['codex', t.styleCodex],
-        ['firefly', t.styleFirefly]] as const)
+        ['firefly', t.styleFirefly], ['minecraft', t.styleMinecraft]] as const)
         .map(([value, label]) => ({ label, value, active: style === value })) },
+      ...(settings.theme === 'minecraft' || isMinecraft(settings.mascot) ? [{ id: 'character', title: t.character,
+        choices: MINECRAFT_MASCOTS.map(kind => ({ label: t[kind], value: kind, active: settings.mascot === kind })) }] : []),
       { id: 'mascot', title: t.mascot, choices: (['crab', 'firefly', 'bot', 'none'] as const).map(kind => (
         { label: t[kind], value: kind, active: settings.mascot === kind })) },
-      { id: 'theme', title: t.theme, choices: ([['orange', t.orange], ['auto', t.themeAuto], ['blue', t.blue], ['mono', t.mono]] as const)
+      { id: 'theme', title: t.theme, choices: ([['orange', t.orange], ['auto', t.themeAuto], ['blue', t.blue], ['mono', t.mono], ['minecraft', t.minecraft]] as const)
         .map(([value, label]) => ({ label, value, active: settings.theme === value })) },
       { id: 'size', title: t.size, choices: (['small', 'medium', 'large'] as const).map(size => (
         { label: t[size], value: size, active: settings.size === size })) },
@@ -704,6 +727,10 @@ export const register: Register = (on, options) => {
     const spare = width - mascotWidth - 0.4;
     const settingsColumns = spare >= TWO_COLUMNS_FROM + 2 ? 2 : 1;
     const inlineWidth = Math.min(settingsColumns === 2 ? 96 : 48, spare);
+    // A row whose labels don't fit on one line (the eight Minecraft characters)
+    // continues on the next, so no label is ever cut short.
+    const chipSpan = (inlineWidth - 2 - COLUMN_GAP * (settingsColumns - 1)) / settingsColumns - LABEL_COLUMNS;
+    const allRows = wrapRows(settingsRows, chipSpan);
     const room = floatRows - inlineBottom - 0.6;
     // Lines that don't fit go on a second page of the same card, never out of reach.
     const fitLines = Math.max(2, Math.min(Math.ceil(allRows.length / settingsColumns), Math.floor((room - 0.4) / 1.0) - 1));
@@ -720,7 +747,28 @@ export const register: Register = (on, options) => {
 
     return (
       <Box width={0} height={0}>
-        {bars.map(({ label, used, bottom, colors }) => {
+        {blocky && bars.map(({ label, used, bottom }) => {
+          const percent = used ?? 0;
+          const projection = used === null || projected[label] === null ? 0 : projected[label]!;
+          const grass = label === '5h';
+          // The experience bar ends before the mascot, which stands on the blocks.
+          const span = grass ? width : Math.max(4, width - (scale > 0 ? mascotWidth + 0.3 : 0));
+          const tiles = grass
+            ? grassBar({ label, width: span, height: blockHeight, blockWidth: blockHeight / 0.58,
+              filled: span * percent / 100, ahead: span * projection / 100, tone: tone(percent) })
+            : xpBar({ label, width: span, height: xpHeight, filled: span * percent / 100, ahead: span * projection / 100 });
+          return (
+            <Box key={`bar-${label}`} position="absolute" anchor="above" bottom={bottom + edgeOffset}
+              right={grass ? right : right + width - span}
+              width={span} height={grass ? blockHeight : xpHeight} padding={0}>
+              {tiles.map(tile => (
+                <Box key={tile.key} position="absolute" top={tile.top} left={tile.left}
+                  width={tile.width} height={tile.height} padding={0} backgroundColor={tile.color} />
+              ))}
+            </Box>
+          );
+        })}
+        {!blocky && bars.map(({ label, used, bottom, colors }) => {
           const percent = used ?? 0;
           const filled = width * percent / 100;
           const color = colors[tone(percent)];
@@ -756,13 +804,29 @@ export const register: Register = (on, options) => {
           </Box>
         )}
         {scale > 0 && (
-          <Box key="mascot-zone" position="absolute" anchor="above" bottom={0.30 + edgeOffset}
+          <Box key="mascot-zone" position="absolute" anchor="above" bottom={mascotBottom + edgeOffset}
             right={right} width={mascotWidth} height={mascotHeight} padding={0}>
             {settings.mascot === 'crab' && <Client key="mascot" module="./crab.ts" width={mascotWidth}
               height={mascotHeight} props={mascotProps} />}
             {settings.mascot === 'firefly' && <Client key="mascot" module="./firefly.ts" width={mascotWidth}
               height={mascotHeight} props={mascotProps} />}
             {settings.mascot === 'bot' && <Client key="mascot" module="./bot.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
+            {settings.mascot === 'steve' && <Client key="mascot" module="./steve.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
+            {settings.mascot === 'creeper' && <Client key="mascot" module="./creeper.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
+            {settings.mascot === 'zombie' && <Client key="mascot" module="./zombie.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
+            {settings.mascot === 'enderman' && <Client key="mascot" module="./enderman.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
+            {settings.mascot === 'spider' && <Client key="mascot" module="./spider.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
+            {settings.mascot === 'pig' && <Client key="mascot" module="./pig.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
+            {settings.mascot === 'wolf' && <Client key="mascot" module="./wolf.ts" width={mascotWidth}
+              height={mascotHeight} props={mascotProps} />}
+            {settings.mascot === 'golem' && <Client key="mascot" module="./golem.ts" width={mascotWidth}
               height={mascotHeight} props={mascotProps} />}
           </Box>
         )}

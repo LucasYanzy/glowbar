@@ -9,6 +9,7 @@
     --surface: #f8f8fa; --inset: #fff; --ink: #1b2030; --muted: #555f72;
     --edge: #dedfe7; --track: #e3e5eb;
     --claude: #b84d31; --claude-inner: #d18556; --codex: #245fc8; --codex-inner: #5b91dc;
+    --mono: #555f72; --mono-inner: #8a93a3; --minecraft: #4f8a2e; --minecraft-inner: #6fae3f;
     font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
   @media (prefers-color-scheme: dark) {
@@ -16,6 +17,7 @@
       --surface: #171c25; --inset: #202633; --ink: #f0f2f8; --muted: #aab4c6;
       --edge: #363d4b; --track: #394152;
       --claude: #fd906f; --claude-inner: #ffc39c; --codex: #72a9ff; --codex-inner: #a8ceff;
+      --mono: #aab4c6; --mono-inner: #f0f2f8; --minecraft: #79c93f; --minecraft-inner: #a9d184;
     }
   }
   * { box-sizing: border-box; }
@@ -42,6 +44,15 @@
     --usage-stroke: color-mix(in srgb, var(--accent) 58%, var(--edge));
   }
   main[data-provider=codex] { --accent: var(--codex); --tint: var(--codex-inner); }
+  /* A style picked by hand overrides the provider's own color. */
+  main[data-style=claude] { --accent: var(--claude); --tint: var(--claude-inner); }
+  main[data-style=codex] { --accent: var(--codex); --tint: var(--codex-inner); }
+  main[data-style=mono] { --accent: var(--mono); --tint: var(--mono-inner); }
+  main[data-style=minecraft] { --accent: var(--minecraft); --tint: var(--minecraft-inner); }
+  #styles { display: flex; gap: 4px; margin-top: 10px; }
+  #styles button { flex: 1; background: var(--inset); border: 1px solid var(--edge); border-radius: 7px;
+    padding: 3px 4px; font-size: 10.5px; color: var(--muted); }
+  #styles button[aria-pressed=true] { background: var(--accent); border-color: transparent; color: #fff; font-weight: 650; }
   main[data-usage-level=elevated],
   main[data-usage-level=high] { --usage-stroke: var(--accent); }
   main[data-usage-level=high]::before { border-width: 2px 2px 0; }
@@ -87,6 +98,12 @@
     <h1 id="title">Glowbar</h1>
     <button id="refresh" disabled>刷新</button>
   </header>
+  <div id="styles" role="group" aria-label="风格">
+    <button data-style="claude" aria-pressed="false">Claude</button>
+    <button data-style="codex" aria-pressed="false">Codex</button>
+    <button data-style="mono" aria-pressed="false">Mono</button>
+    <button data-style="minecraft" aria-pressed="false">Minecraft</button>
+  </div>
   <div class="dashboard">
     <button id="meter" aria-expanded="false" aria-controls="details" aria-label="5h 与 1w 用量详情">
       <span class="meter" aria-hidden="true"><span class="second"></span></span>
@@ -113,6 +130,20 @@
   const name = provider === 'codex' ? 'Codex' : 'Claude';
   const meter = document.getElementById('meter');
   document.getElementById('title').textContent = name + ' 用量';
+  // A hand-picked style overrides the provider's own color; kept locally, no network.
+  const styleKey = 'glowbar-dashboard-style';
+  function applyStyle(style) {
+    if (style) main.dataset.style = style; else delete main.dataset.style;
+    for (const b of document.querySelectorAll('#styles button')) b.setAttribute('aria-pressed', String(b.dataset.style === style));
+  }
+  try { applyStyle(localStorage.getItem(styleKey) || ''); } catch { applyStyle(''); }
+  for (const b of document.querySelectorAll('#styles button')) {
+    b.addEventListener('click', () => {
+      const next = main.dataset.style === b.dataset.style ? '' : b.dataset.style;
+      applyStyle(next);
+      try { localStorage.setItem(styleKey, next); } catch {}
+    });
+  }
   const standardWindows = [300, 10080];
   const shortDate = new Intl.DateTimeFormat('zh-CN', {
     month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',

@@ -99,6 +99,10 @@
   .bar.b5 { bottom: 0; } .bar.b1 { bottom: 9px; height: 3px; }
   .bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--bar, var(--accent)); transition: width .9s cubic-bezier(.2,.8,.2,1), background .4s; box-shadow: 0 0 14px var(--bar, var(--accent)), 0 0 4px var(--bar, var(--accent)); }
   .bar.hot { height: 6px; }
+  /* The Minecraft style: a canvas of grass blocks and an experience bar instead. */
+  .mcbars { display: none; position: absolute; left: 0; bottom: 0; width: 100%; image-rendering: pixelated; }
+  .bars.blocky .bar { display: none; }
+  .bars.blocky .mcbars { display: block; }
   .bar .ghost { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: color-mix(in srgb, var(--bar, var(--accent)) 35%, transparent); transition: left .9s cubic-bezier(.2,.8,.2,1), width .9s cubic-bezier(.2,.8,.2,1); box-shadow: none; }
   .card .pace { margin-top: 2px; color: var(--dim); font-family: var(--font); font-size: 12.5px; }
   .card .pace.warn { color: #ffab75; font-weight: 650; }
@@ -160,6 +164,10 @@
   .energy figcaption { color: var(--dim); font-size: 12.5px; margin-top: 4px; }
   @media (max-width: 860px) { .energy { grid-template-columns: repeat(2, 1fr); } }
   .mascots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 44px; }
+  .mc-head { margin-top: 64px; } .mc-head h3 { font-size: 24px; margin: 0 0 8px; }
+  .mascots.mc { grid-template-columns: repeat(4, 1fr); margin-top: 28px; }
+  .mascots.mc .mascot-card { padding: 20px 14px; } .mascots.mc .mascot-card canvas { width: 140px; height: 76px; }
+  .mc-note { text-align: center; color: var(--muted); font-size: 12px; margin-top: 18px; }
   .mascot-card { border: 1px solid var(--line); border-radius: 22px; padding: 26px 22px; background: color-mix(in srgb, var(--panel) 88%, transparent); text-align: center; cursor: pointer; transition: transform .3s, border-color .3s; user-select: none; }
   .mascot-card:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
   .mascot-card canvas { width: 168px; height: 91px; image-rendering: pixelated; }
@@ -194,7 +202,7 @@
   @media (max-width: 900px) {
     section, section.wrap { padding: 44px 22px; margin: 40px 12px; border-radius: 24px; }
     .demo { grid-template-columns: 1fr; }
-    .platforms, .features, .mascots, .steps, .steps.four { grid-template-columns: 1fr; } .privacy { grid-template-columns: 1fr 1fr; }
+    .platforms, .features, .mascots, .steps, .steps.four { grid-template-columns: 1fr; } .mascots.mc { grid-template-columns: 1fr 1fr; } .privacy { grid-template-columns: 1fr 1fr; }
     nav .links, .gh { display: none; } .card { min-width: 0; left: 20px; right: 20px; } .chat { padding: 24px 22px 0; } .composer-area { padding: 110px 22px 40px; } .bars { left: 40px; right: 40px; } .hint-tag { display: none; }
   }
   @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; scroll-behavior: auto; } .reveal { opacity: 1; transform: none; } }
@@ -229,7 +237,7 @@
     <a class="btn primary" href="#install"><span lang="en">Install in one minute</span><span lang="zh">一分钟安装</span> →</a>
     <a class="btn" href="https://github.com/LucasYanzy/glowbar">★ <span lang="en">Star on GitHub</span><span lang="zh">在 GitHub 上 Star</span></a>
   </div>
-  <div class="meta">v2.17 · MIT · <span lang="en">No account · No network · No telemetry</span><span lang="zh">无需账号 · 不联网 · 不收集数据</span></div>
+  <div class="meta">v2.18 · MIT · <span lang="en">No account · No network · No telemetry</span><span lang="zh">无需账号 · 不联网 · 不收集数据</span></div>
 
   <div class="demo reveal" id="demo">
   <div class="stage-wrap" id="stage">
@@ -242,7 +250,7 @@
       </div>
       <div class="composer-area">
         <canvas class="walker" id="walker" aria-label="Mascot"></canvas>
-        <div class="bars" id="bars"><div class="bar b1"><i id="fill1"></i></div><div class="bar b5"><i id="fill5"></i><i class="ghost" id="ghost5"></i></div></div>
+        <div class="bars" id="bars"><div class="bar b1"><i id="fill1"></i></div><div class="bar b5"><i id="fill5"></i><i class="ghost" id="ghost5"></i></div><canvas class="mcbars" id="mcbars" aria-label="Grass-block usage bar"></canvas></div>
         <div class="card" id="card" role="status">
           <div class="head"><span><span lang="en">Claude usage</span><span lang="zh">Claude 用量</span><span id="pin"></span></span><span class="card-actions"><span id="card-gear">⚙ <span lang="en">Settings</span><span lang="zh">设置</span></span><span id="card-close" hidden>✕</span></span></div>
           <div class="row"><b>5h</b><span class="meter"><i id="m5"></i></span><span id="u5"></span><span class="reset" id="r5"></span></div>
@@ -276,7 +284,9 @@
         <button class="chip" data-style="claude">Claude</button>
         <button class="chip" data-style="codex">Codex</button>
         <button class="chip" data-style="firefly"><span lang="en">Firefly</span><span lang="zh">萤火</span></button>
+        <button class="chip" data-style="minecraft">Minecraft</button>
       </div>
+      <div id="character-row" hidden><div class="opt-title"><span lang="en">Character</span><span lang="zh">角色</span></div><div class="chips" data-opt="character"></div></div>
       <div class="opt-title"><span lang="en">Mascot</span><span lang="zh">吉祥物</span></div><div class="chips" data-opt="mascot"></div>
       <div class="opt-title"><span lang="en">Size</span><span lang="zh">大小</span></div><div class="chips" data-opt="size"></div>
       <div class="opt-title"><span lang="en">Colors</span><span lang="zh">配色</span></div><div class="chips" data-opt="palette"></div>
@@ -341,6 +351,21 @@
     <div class="mascot-card reveal" data-pet="firefly"><canvas width="24" height="13"></canvas><h3><span lang="en">Firefly</span><span lang="zh">萤火虫</span></h3><p><span lang="en">Flutters while Claude works; its tail dims as your 5 hours run down.</span><span lang="zh">Claude 工作时扇翅膀；5 小时额度越少，尾巴越暗。</span></p><small><span lang="en">click to poke · rub to pet</span><span lang="zh">单击戳一下 · 来回划摸摸</span></small></div>
     <div class="mascot-card reveal" data-pet="bot"><canvas width="24" height="13"></canvas><h3><span lang="en">Robot</span><span lang="zh">机器人</span></h3><p><span lang="en">Scans with its eyes; the antenna shows your status. Codex's default.</span><span lang="zh">工作时眼睛来回扫，天线灯显示额度状态。Codex 默认。</span></p><small><span lang="en">click to poke · rub to pet</span><span lang="zh">单击戳一下 · 来回划摸摸</span></small></div>
   </div>
+  <div class="center reveal mc-head">
+    <h3><span lang="en">The Minecraft style</span><span lang="zh">Minecraft 风格</span></h3>
+    <p class="sub"><span lang="en">The 5-hour bar becomes a row of grass blocks, one placed for every bit used, the grass drying out as it fills; the week becomes the experience bar above. Eight characters to pick from.</span><span lang="zh">5 小时用量条变成一排草方块，用多少铺多少块，用得越多草越枯黄；每周用量变成上面的经验条。8 个角色可选。</span></p>
+  </div>
+  <div class="mascots mc">
+    <div class="mascot-card reveal" data-pet="steve"><canvas width="24" height="13"></canvas><h3><span lang="en">Steve</span><span lang="zh">史蒂夫</span></h3><p><span lang="en">Swings a diamond pickaxe while Claude works. The Minecraft style's default.</span><span lang="zh">Claude 工作时挥钻石镐。Minecraft 风格默认角色。</span></p></div>
+    <div class="mascot-card reveal" data-pet="creeper"><canvas width="24" height="13"></canvas><h3><span lang="en">Creeper</span><span lang="zh">苦力怕</span></h3><p><span lang="en">Flashes white near the limit, like a lit fuse.</span><span lang="zh">快用完时一闪一闪发白，像引信点着了。</span></p></div>
+    <div class="mascot-card reveal" data-pet="zombie"><canvas width="24" height="13"></canvas><h3><span lang="en">Zombie</span><span lang="zh">僵尸</span></h3><p><span lang="en">Shuffles along with its arms out.</span><span lang="zh">伸着胳膊慢慢挪。</span></p></div>
+    <div class="mascot-card reveal" data-pet="enderman"><canvas width="24" height="13"></canvas><h3><span lang="en">Enderman</span><span lang="zh">末影人</span></h3><p><span lang="en">Carries a grass block while Claude works; purple specks drift up.</span><span lang="zh">Claude 工作时搬着草方块，身边飘紫色粒子。</span></p></div>
+    <div class="mascot-card reveal" data-pet="spider"><canvas width="24" height="13"></canvas><h3><span lang="en">Spider</span><span lang="zh">蜘蛛</span></h3><p><span lang="en">Eight red eyes that dim as it tires.</span><span lang="zh">八只红眼睛，越困越暗。</span></p></div>
+    <div class="mascot-card reveal" data-pet="pig"><canvas width="24" height="13"></canvas><h3><span lang="en">Pig</span><span lang="zh">猪</span></h3><p><span lang="en">Munches a carrot while Claude works.</span><span lang="zh">Claude 工作时啃胡萝卜。</span></p></div>
+    <div class="mascot-card reveal" data-pet="wolf"><canvas width="24" height="13"></canvas><h3><span lang="en">Wolf</span><span lang="zh">狼</span></h3><p><span lang="en">Its tail shows the 5-hour window, the way a tamed wolf's shows its health.</span><span lang="zh">尾巴高低就是 5 小时额度，像驯服的狼用尾巴显示血量。</span></p></div>
+    <div class="mascot-card reveal" data-pet="golem"><canvas width="24" height="13"></canvas><h3><span lang="en">Iron Golem</span><span lang="zh">铁傀儡</span></h3><p><span lang="en">Offers a poppy when you play with it.</span><span lang="zh">你逗它时会递出一朵虞美人。</span></p></div>
+  </div>
+  <p class="mc-note"><span lang="en">Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</span><span lang="zh">非 Minecraft 官方产品，未经 Mojang 或 Microsoft 认可，与其无关。</span></p>
 </section>
 
 <section id="install" class="wrap">
@@ -414,6 +439,7 @@
 
 <footer><div class="wrap"><span>Glowbar · MIT · <a href="https://github.com/LucasYanzy/glowbar">GitHub</a> · <span lang="en">Also by me:</span><span lang="zh">作者的其他项目：</span> <a href="https://lucasyanzy.github.io/afterimage/">Afterimage</a> <span lang="en">(get back what compaction forgot)</span><span lang="zh">（找回被压缩掉的原文）</span> · <a href="https://lucasyanzy.github.io/vericode/">VeriCode</a> <span lang="en">(catch packages your AI made up)</span><span lang="zh">（揪出 AI 编造的依赖包）</span></span><span><span lang="en">Not affiliated with Anthropic or OpenAI.</span><span lang="zh">与 Anthropic、OpenAI 无关联。</span></span></div></footer>
 
+<script src="minecraft.js"></script>
 <script src="sprites.js"></script>
 <script src="site.js"></script>
 </body>

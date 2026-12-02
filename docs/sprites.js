@@ -1,6 +1,6 @@
 // Glowbar mascots for the website: the drawings and behaviour engine ported
 // from plugin/hooks/{crab,firefly,bot,sprite}.ts, so the site shows what the
-// plugin does. Exposes window.Glowbar.
+// plugin does; the Minecraft cast is added from docs/minecraft.js. Exposes window.Glowbar.
 (() => {
   const zzz = (frame, color) => [0, 1].flatMap(k => {
     const phase = (frame + k * 6) % 12;
@@ -138,6 +138,14 @@
     return items[items.length - 1][0];
   };
   const between = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+
+  // The Minecraft cast comes straight from the plugin (docs/minecraft.js is
+  // generated from plugin/hooks/minecraft.ts by scripts/build-site.mjs).
+  const MC = window.GlowbarMC;
+  if (MC) Object.assign(draw, {
+    steve: MC.drawSteve, creeper: MC.drawCreeper, zombie: MC.drawZombie, enderman: MC.drawEnderman,
+    spider: MC.drawSpider, pig: MC.drawPig, wolf: MC.drawWolf, golem: MC.drawGolem,
+  });
 
   function create(kind, { gridW = 24, walkLength = 1 } = {}) {
     const home = Math.floor((gridW - SPRITE_W) / 2);
