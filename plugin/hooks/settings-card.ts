@@ -96,8 +96,7 @@ const settingsCard: ClientModule<CardProps, string | null> = (props, surface) =>
 
   const controls = hits.filter(hit => !hit.message.startsWith('glowbar:set:'));
   const segments = hits.filter(hit => hit.message.startsWith('glowbar:set:'));
-  const backHit = controls[0];
-  const titleLeft = backHit.columns + 1;
+  const titleLeft = (controls[0]?.columns ?? 0) + 1;
   const titleRight = Math.min(...controls.slice(1).map(hit => hit.x)) - 1;
   const children = [
     Box({ key: 'title', position: 'absolute', left: titleLeft, top: 0, width: Math.max(0, titleRight - titleLeft), height: 1,

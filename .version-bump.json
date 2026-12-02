@@ -1,0 +1,12 @@
+{
+  "description": "Every place Glowbar's version is written down, so scripts/bump-version.sh can set them all at once instead of a hand-run sed across files that drift. The first entry is the source of truth that --check compares the rest against.",
+  "files": [
+    { "path": "plugin/manifest.json", "type": "json", "field": "version" },
+    { "path": "plugin/.claude-plugin/plugin.json", "type": "json", "field": "version" },
+    { "path": "plugin/.codex-plugin/plugin.json", "type": "json", "field": "version" },
+    { "path": ".claude-plugin/marketplace.json", "type": "json", "field": "plugins.0.version" },
+    { "path": "plugin/hooks/register.tsx", "type": "regex", "pattern": "export const VERSION = '([^']+)';" },
+    { "path": "plugin/tests/usage.test.tsx", "type": "regex", "pattern": "expect\\(reply\\.text\\)\\.toContain\\('([^']+)'\\);" },
+    { "path": "docs/index.html", "type": "regex", "pattern": "<div class=\"meta\">v([0-9]+\\.[0-9]+) ", "short": true }
+  ]
+}

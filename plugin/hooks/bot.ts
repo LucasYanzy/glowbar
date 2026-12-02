@@ -3,17 +3,21 @@ import type { DrawContext, Rect } from './sprite';
 import { mascot, sweat, zzz } from './sprite';
 
 // The antenna bulb shows how much of the 5-hour window is left.
-const bulb: Record<GlowLevel, string> = { ok: '#7fd6a4', low: '#eaa04c', critical: '#e0653f', unknown: '#6a625c' };
+const bulb: Record<GlowLevel, string> = { ok: '#7fd6a4', low: '#eaa04c', critical: '#e0653f', out: '#5a2a20', unknown: '#6a625c' };
 
 export const drawBot = ({ pose, level, frame, hovered, look, action, t, reaction, walking }: DrawContext): Rect[] => {
   const asleep = pose === 'sleep';
   const lift = pose === 'send' || (pose === 'done' && frame % 4 < 2) ? -1 : 0;
   const y = (top: number) => top + lift + (asleep ? 1 : 0);
   const face = '#1d2733';
-  const scan = pose === 'working' ? [0, 1, 0, -1][Math.floor(frame / 2) % 4] : look;
+  const scan = pose === 'working' ? [0, 1, 0, -1][Math.floor(frame / 2) % 4] ?? 0 : look;
   const blink = pose === 'typing' || action === 'blink' || reaction === 'shy';
+  // Past 60% of the 5-hour window: heavy lids, until you play with it.
+  const drowsy = level === 'low' && !blink && !asleep && !hovered && reaction === null;
   const happy = hovered || pose === 'done' || reaction === 'hearts' || reaction === 'hop';
-  const eyes: Rect[] = asleep || blink
+  const eyes: Rect[] = drowsy
+    ? [[5, y(4), 2, 1, '#93a6be'], [9, y(4), 2, 1, '#93a6be'], [5, y(5), 2, 1, face], [9, y(5), 2, 1, face]]
+    : asleep || blink
     ? [[5, y(5), 2, 1, face], [9, y(5), 2, 1, face]]
     : happy
       ? [[5, y(5), 1, 1, face], [6, y(4), 1, 1, face], [9, y(4), 1, 1, face], [10, y(5), 1, 1, face]]

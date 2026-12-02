@@ -46,5 +46,5 @@ export function describeQuota(quota: Quota | undefined, now: number, t: Strings)
   const date = new Date(at);
   const day = new Intl.DateTimeFormat(t.locale, { month: 'numeric', day: 'numeric' }).format(date);
   const time = new Intl.DateTimeFormat(t.locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
-  return { usage, reset: t.at(day, t.weekdays[date.getDay()], time) };
+  return { usage, reset: t.at(day, t.weekdays[date.getDay()] ?? '', time) };
 }

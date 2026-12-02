@@ -17,7 +17,9 @@ export const drawCrab = (ctx: DrawContext): Rect[] => {
   const rightUp = cheer || waveUp || (working && !snap) || (dance && !danceLeft);
   const jump = pose === 'done' && frame % 4 < 2 ? -1 : 0;
   const lean = dance ? (danceLeft ? -1 : 1) : 0;
-  const shellTop = 3 + breath + (pose === 'typing' ? 1 : 0) + (asleep ? 1 : 0) + jump;
+  // Past 60% of the 5-hour window it slouches with heavy lids, until you play with it.
+  const tired = level === 'low' && !asleep && !cheer && reaction === null;
+  const shellTop = 3 + breath + (pose === 'typing' ? 1 : 0) + (asleep || tired ? 1 : 0) + jump;
   const shell = cheer ? '#f8a274' : '#e28d65';
   const step = (walking || working) && frame % 2 === 0 ? 1 : 0;
   const claw = (left: number, up: boolean): Rect[] => {
@@ -26,10 +28,13 @@ export const drawCrab = (ctx: DrawContext): Rect[] => {
       [left === 0 ? 2 : 12, top + 3, 2, 2, '#c8734c']];
   };
   const eyeTop = shellTop + (blink ? 3 : 2);
+  const drowsy = tired && !blink;
   return [
     ...[4, 6, 9, 11].map((left, i): Rect => [left + (i % 2 ? step : -step), 9, 1, 2, '#bc6843']),
     [4 + lean, shellTop, 8, 1, '#f1a27a'], [3 + lean, shellTop + 1, 10, 5, shell], [4 + lean, shellTop + 5, 8, 1, '#c8734c'],
-    ...[5, 10].map((left): Rect => [left + lean + look, eyeTop, 1, blink ? 1 : 2, '#38251e']),
+    ...[5, 10].flatMap((left): Rect[] => drowsy
+      ? [[left + lean + look, eyeTop, 1, 1, '#9a5132'], [left + lean + look, eyeTop + 1, 1, 1, '#38251e']]
+      : [[left + lean + look, eyeTop, 1, blink ? 1 : 2, '#38251e']]),
     ...claw(0, leftUp), ...claw(13, rightUp),
     ...(level === 'critical' && !asleep ? sweat(frame, 1, 1) : []),
     ...(asleep ? zzz(frame, '#c8b6aa') : []),
