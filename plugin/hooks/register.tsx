@@ -14,7 +14,9 @@ import { addSample, forecast, LOOKBACK } from './forecast';
 import type { Forecast, History } from './forecast';
 import type { PaceLine } from './usage-card';
 import type { Settings } from './settings';
-import { grassBar, xpBar } from './bar-layout';
+import { blockCount, grassBar, xpBar } from './bar-layout';
+import type { PastureProps } from './pasture';
+import { LANE_H } from './pasture-sim';
 
 const display = atom({ plugin: 'glowbar', key: 'display' } as const, {
   now: 0, claude: waiting,
@@ -102,7 +104,7 @@ async function change($: EngineInterface, session: Session, patch: Partial<Setti
 // Settings open in the desktop app's own pane: never clipped by the space
 // beside the composer, and with native buttons.
 const SETTINGS_PANE = 'glowbar-settings';
-export const VERSION = '2.18.0';
+export const VERSION = '2.19.0';
 const isMinecraft = (kind: MascotKind | 'none'): boolean => (MINECRAFT_MASCOTS as readonly string[]).includes(kind);
 
 // A short log of what happened when settings were asked for, in a file anyone
@@ -346,12 +348,12 @@ async function start($: EngineInterface, session: Session) {
     await update($, display, current => ({ ...current, now }));
     schedule($, session);
     // Say once how Glowbar works. The key changes when what to know changes
-    // (2.18: the Minecraft style and its grass-block bar), so everyone hears it once.
-    if (!(await $.store.get('onboarded-2.18').catch(() => true))) {
+    // (2.19: the Minecraft style's pasture), so everyone hears it once.
+    if (!(await $.store.get('onboarded-2.19').catch(() => true))) {
       const zh = resolveLanguage(session.settings.language) === 'zh';
-      $.ui.toast(zh ? 'Glowbar：悬停用量条看用量，点吉祥物打开设置。吉祥物越困，5 小时额度用得越多。设置里的"风格"可以换成 Minecraft：用量条变成草方块。'
-        : 'Glowbar: hover the bars for usage; click the mascot for settings. The sleepier it looks, the more of your 5-hour window is used. Pick the Minecraft style in settings for a grass-block bar.');
-      await $.store.set('onboarded-2.18', true).catch(() => undefined);
+      $.ui.toast(zh ? 'Glowbar：悬停用量条看用量，点吉祥物打开设置。吉祥物越困，5 小时额度用得越多。设置里的"风格"可以换成 Minecraft：用量条变成草方块牧场，羊吃草，猫追苦力怕。'
+        : 'Glowbar: hover the bars for usage; click the mascot for settings. The sleepier it looks, the more of your 5-hour window is used. Pick the Minecraft style in settings for a grass-block pasture: sheep graze, a cat chases off the creeper.');
+      await $.store.set('onboarded-2.19', true).catch(() => undefined);
     }
     session.clockTimer = $.clock.every(30_000, async () => {
       const now = await $.clock.now();
@@ -445,7 +447,7 @@ export const register: Register = (on, options) => {
           '1. **用量条**：两条细线贴在输入框上沿，下面是 5 小时额度，上面是每周额度。悬停看已用多少、几点重置；点一下用量条让卡片一直开着。',
           '2. **吉祥物就是你的 5 小时额度**：用得少时活蹦乱跳；过 60% 开始犯困、慢慢眨眼；过 85% 冒汗、来回踱步；用完了趴下，头顶亮一个空电池；额度重置时满血欢呼。',
           '3. **设置**：点一下吉祥物。第一行"风格"一键换吉祥物和配色（Claude、Codex、萤火、Minecraft），也可以在下面单独选。',
-          '4. **Minecraft 风格**：5 小时用量条变成一排草方块，用多少铺多少块，用得越多草越枯黄；每周用量变成上面的绿色经验条。"角色"一行可以换史蒂夫、苦力怕、僵尸、末影人、蜘蛛、猪、狼、铁傀儡。',
+          '4. **Minecraft 风格**：5 小时用量条变成一片牧场：剩下的额度是草，用掉的被羊啃成泥土，踩出脚印的地方是照这个速度重置前会吃到的。快用完时苦力怕溜进来，猫会把它赶走；到 100% 它会炸。点两只羊会生小羊，点苦力怕猫马上来。每周用量是下面的绿色经验条。"角色"一行可以换史蒂夫、苦力怕、僵尸、末影人、蜘蛛、猪、狼、铁傀儡。',
           '5. **演示**：输入 `/glowbar demo`，16 秒看完整个周期。',
         ].join('\n')
         : [
@@ -453,7 +455,7 @@ export const register: Register = (on, options) => {
           "1. **Bars**: two thin lines on the composer's top edge, the 5-hour window below and the week above. Hover for how much is used and when it resets; click the bars to keep the card open.",
           '2. **The mascot is your 5-hour window**: lively while there is plenty left; drowsy with slow blinks past 60%; sweating and pacing past 85%; flat out with an empty battery at 100%; and cheering when the window resets.',
           '3. **Settings**: click the mascot. The first row, Style, sets the mascot and colors in one tap (Claude, Codex, Firefly, Minecraft); the rows below pick them separately.',
-          '4. **Minecraft style**: the 5-hour bar becomes a row of grass blocks, one placed for every bit used, the grass drying out as it fills; the week becomes the green experience bar above it. The Character row picks Steve, a creeper, a zombie, an enderman, a spider, a pig, a wolf or an iron golem.',
+          '4. **Minecraft style**: the 5-hour bar becomes a pasture: what’s left is grass, what’s used the sheep have eaten down to dirt, and footprints mark where this pace eats to by reset. Near the limit a creeper sneaks in and the cat chases it off; at 100% it goes off. Click two sheep for a lamb, or the creeper to call the cat. The week is the green experience bar below. The Character row picks Steve, a creeper, a zombie, an enderman, a spider, a pig, a wolf or an iron golem.',
           '5. **Demo**: run `/glowbar demo` to watch a whole window in 16 seconds.',
         ].join('\n') };
     }
@@ -484,6 +486,8 @@ export const register: Register = (on, options) => {
       e = { ...e, data: action };
     }
     if (e.data === 'glowbar:miss') return {};
+    // The pasture's animals answer clicks themselves; nothing to do here.
+    if (typeof e.data === 'string' && e.data.startsWith('glowbar:poke:')) return {};
     // A row continued on another line has an id like character~2.
     const patch = typeof e.data === 'string' && e.data.startsWith('glowbar:set:')
       ? patches[e.data.slice('glowbar:set:'.length).replace(/~\d+:/, ':')] : undefined;
@@ -660,20 +664,31 @@ export const register: Register = (on, options) => {
     const blockHeight = blockHeights[settings.bar];
     const xpHeight = Math.max(0.1, blockHeight * 0.3);
     const barHeight = blocky ? blockHeight : thickness[settings.bar];
-    const bars = [
+    // Minecraft: the experience bar hugs the composer and the grass blocks sit
+    // on it, so the mascot and the pasture's animals stand on the grass.
+    const grassBottom = xpHeight + 0.06;
+    const bars = blocky ? [
+      { duration: 300, label: '5h', used: short, bottom: grassBottom, colors: palette.fill },
+      { duration: 10080, label: '1w', used: weekly, bottom: 0, colors: palette.week },
+    ] : [
       { duration: 300, label: '5h', used: short, bottom: 0, colors: palette.fill },
-      { duration: 10080, label: '1w', used: weekly, bottom: barHeight + (blocky ? 0.08 : 0.065), colors: palette.week },
+      { duration: 10080, label: '1w', used: weekly, bottom: barHeight + 0.065, colors: palette.week },
     ];
-    const stackHeight = blocky ? blockHeight + 0.08 + xpHeight : 2 * barHeight + 0.065;
-    // The hover zone covers both bars and a little above them, so it is easy to hit.
-    const zoneHeight = Math.max(0.8, stackHeight + 0.4);
+    const stackHeight = blocky ? grassBottom + blockHeight : 2 * barHeight + 0.065;
     const hoverBottom = Math.max(0, edgeOffset) - 0.1;
+    // The animals are a little smaller than the mascot; their lane sits on the grass.
+    const animalScale = (scale > 0 ? scale : sizes.medium) * 0.8;
+    const laneHeight = LANE_H * 0.09 * animalScale;
+    const stackTop = edgeOffset + stackHeight - hoverBottom;
+    // The hover zone covers both bars and a little above them (the pasture's
+    // lane too), so it is easy to hit.
+    const zoneHeight = blocky ? stackTop + laneHeight + 0.3 : Math.max(0.8, stackHeight + 0.4);
     // The mascot's region is wider than the sprite so it can walk about.
     const mascotWidth = GRID_W * 0.155 * scale;
     const mascotHeight = GRID_H * 0.09 * scale;
-    // On grass blocks the mascot stands on the blocks; the experience bar
-    // stops short of it. A sprite's feet are one pixel above its region's bottom.
-    const mascotBottom = blocky ? blockHeight - 0.09 * scale + 0.01 : 0.30;
+    // On grass blocks the mascot stands on the blocks. A sprite's feet are one
+    // pixel above its region's bottom.
+    const mascotBottom = blocky ? stackHeight - 0.09 * scale + 0.01 : 0.30;
     const cardBottom = Math.max(0.6, 0.38 + edgeOffset + mascotHeight);
     // While a card slides in it rises the last third of a row into place.
     const rise = (3 - session.cardStep) * 0.12;
@@ -695,6 +710,25 @@ export const register: Register = (on, options) => {
       return { label, percent: used, color: colors[tone(used ?? 0)], usage: details.usage, reset: details.reset };
     });
     const mascotProps = { pose, scale, motion, level };
+    const zhTips = resolveLanguage(settings.language) === 'zh';
+    const used5 = Math.round(short ?? 0);
+    const used1 = Math.round(weekly ?? 0);
+    const pastureProps: PastureProps = {
+      width: width - mascotWidth - 0.3, height: zoneHeight,
+      grassTop: zoneHeight - stackTop, blockHeight,
+      cell: width / blockCount(width, blockHeight / 0.58),
+      xpTop: zoneHeight - (edgeOffset + xpHeight - hoverBottom), xpHeight,
+      filled: width * (short ?? 0) / 100,
+      ahead: short === null || projected['5h'] === null ? 0 : width * projected['5h']! / 100,
+      level, rested: pose === 'rested', motion, scale: animalScale,
+      tips: zhTips ? {
+        grass: `草方块 · 5 小时还剩 ${100 - used5}%`, path: '踩过的草 · 照这个速度，重置前会被吃到这里',
+        dirt: `泥土 · 被羊吃掉了 · 已用 ${used5}%`, xp: `经验条 · 本周已用 ${used1}%`,
+      } : {
+        grass: `Grass block · ${100 - used5}% of 5h left`, path: 'Trampled grass · eaten by reset at this pace',
+        dirt: `Dirt · eaten · ${used5}% of 5h used`, xp: `Experience bar · ${used1}% of the week used`,
+      },
+    };
     const style = styleOf(settings);
     // Settings beside the composer: the most used rows first, as many as fit.
     const settingsRows: SettingsRow[] = [
@@ -751,15 +785,14 @@ export const register: Register = (on, options) => {
           const percent = used ?? 0;
           const projection = used === null || projected[label] === null ? 0 : projected[label]!;
           const grass = label === '5h';
-          // The experience bar ends before the mascot, which stands on the blocks.
-          const span = grass ? width : Math.max(4, width - (scale > 0 ? mascotWidth + 0.3 : 0));
+          const span = width;
           const tiles = grass
             ? grassBar({ label, width: span, height: blockHeight, blockWidth: blockHeight / 0.58,
               filled: span * percent / 100, ahead: span * projection / 100, tone: tone(percent) })
             : xpBar({ label, width: span, height: xpHeight, filled: span * percent / 100, ahead: span * projection / 100 });
           return (
             <Box key={`bar-${label}`} position="absolute" anchor="above" bottom={bottom + edgeOffset}
-              right={grass ? right : right + width - span}
+              right={right}
               width={span} height={grass ? blockHeight : xpHeight} padding={0}>
               {tiles.map(tile => (
                 <Box key={tile.key} position="absolute" top={tile.top} left={tile.left}
@@ -796,7 +829,14 @@ export const register: Register = (on, options) => {
             </Box>
           );
         })}
-        {canShowUsage && (
+        {canShowUsage && blocky && (
+          <Box key="usage-hover-zone" position="absolute" anchor="above" bottom={hoverBottom}
+            right={right + mascotWidth + 0.3} width={width - mascotWidth - 0.3} height={zoneHeight} padding={0}>
+            <Client key="pasture" module="./pasture.ts" width={width - mascotWidth - 0.3} height={zoneHeight}
+              props={pastureProps} />
+          </Box>
+        )}
+        {canShowUsage && !blocky && (
           <Box key="usage-hover-zone" position="absolute" anchor="above" bottom={hoverBottom}
             right={right + mascotWidth + 0.3} width={width - mascotWidth - 0.3} height={zoneHeight} padding={0}>
             <Client key="usage-hover" module="./usage-hover.ts" width={width - mascotWidth - 0.3}

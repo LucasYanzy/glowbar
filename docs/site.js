@@ -71,57 +71,131 @@
     return zh ? `${date} ${['周日', '周一', '周二', '周三', '周四', '周五', '周六'][at.getDay()]} ${time} 重置`
       : `resets ${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][at.getDay()]} ${date} ${time}`;
   };
-  // ---- Minecraft bars: grass blocks for 5 hours, the experience bar for the week.
-  // Drawn by the plugin's own bar-layout code (docs/minecraft.js), eased so
-  // blocks are placed one after another rather than all at once.
+  // ---- Minecraft: the pasture. Grass blocks that sheep eat down to dirt as
+  // the 5-hour window is used, the experience bar for the week beneath, and
+  // the plugin's own pasture (sheep, a creeper near the limit, the cat that
+  // chases it off). All drawn by the plugin's code, shipped as docs/minecraft.js.
   const MC = window.GlowbarMC;
-  const mc = { v5: null, v1: null, ghost: 0, raf: 0 };
+  const mc = { v5: null, v1: null, ghost: 0, raf: 0, sim: null, pointer: null, strokes: 0, dir: 0, lastX: 0, strokeAt: 0, rested: 0 };
+  const mcGeom = () => {
+    const bars = $('bars');
+    const H = { thin: 13, medium: 16, thick: 21 }[state.bar];
+    const X = Math.max(5, Math.round(H * 0.38));
+    const P = Math.max(2, Math.round(CELL * 0.8));
+    const lane = MC ? MC.LANE_H * P : 0;
+    const w = bars.clientWidth;
+    return { H, X, P, gap: 3, lane, w, h: lane + H + 3 + X, grassTop: lane, xpTop: lane + H + 3 };
+  };
+  const simInput = (g, p) => ({ width: Math.floor(g.w / g.P), edge: (g.w * p / 100) / g.P, level: level(), rested: state.pose === 'rested' });
+  const tipFor = (g, x, y) => {
+    const zh = lang() === 'zh';
+    if (y >= g.xpTop - 2) return zh ? `经验条 · 本周已用 ${state.used1}%` : `Experience bar · ${state.used1}% of the week used`;
+    const part = MC.grassPart(x, g.w * state.used5 / 100, g.w * Math.max(state.used5, mc.ghost) / 100);
+    if (part === 'dirt') return zh ? `泥土 · 被羊吃掉了 · 已用 ${state.used5}%` : `Dirt · eaten · ${state.used5}% of 5h used`;
+    if (part === 'path') return zh ? '踩过的草 · 照这个速度，重置前会被吃到这里' : 'Trampled grass · eaten by reset at this pace';
+    return zh ? `草方块 · 5 小时还剩 ${100 - state.used5}%` : `Grass block · ${100 - state.used5}% of 5h left`;
+  };
   const paintMinecraft = () => {
     mc.raf = 0;
     const canvas = $('mcbars');
     const bars = $('bars');
     if (state.palette !== 'minecraft' || !MC) return;
-    const H = { thin: 13, medium: 16, thick: 21 }[state.bar];
-    const X = Math.max(5, Math.round(H * 0.38));
-    const gap = 3;
-    const w = bars.clientWidth;
-    const h = H + gap + X;
+    const g = mcGeom();
     const dpr = devicePixelRatio || 1;
-    bars.style.height = `${h}px`;
-    canvas.style.height = `${h}px`;
-    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    bars.style.height = `${g.h}px`;
+    canvas.style.height = `${g.h}px`;
+    if (canvas.width !== Math.round(g.w * dpr) || canvas.height !== Math.round(g.h * dpr)) {
+      canvas.width = Math.round(g.w * dpr); canvas.height = Math.round(g.h * dpr);
     }
-    // The mascot stands on the blocks (its feet are one sprite pixel above its canvas's bottom).
-    walker.style.bottom = `${154 + H - CELL}px`;
+    // The mascot stands on the grass (its feet are one sprite pixel above its canvas's bottom).
+    walker.style.bottom = `${154 + g.X + g.gap + g.H - CELL}px`;
     const step = (from, to) => (from === null ? to : Math.abs(to - from) < 0.4 ? to : from + (to - from) * 0.14);
     mc.v5 = step(mc.v5, state.used5);
     mc.v1 = step(mc.v1, state.used1);
+    if (!mc.sim) mc.sim = MC.freshPasture(simInput(g, mc.v5), 7);
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const paint = (tiles, top) => {
+    const paint = (tiles, top, left = 0, unit = 1) => {
       for (const t of tiles) {
-        const x0 = Math.round(t.left * dpr), x1 = Math.round((t.left + t.width) * dpr);
-        const y0 = Math.round((top + t.top) * dpr), y1 = Math.round((top + t.top + t.height) * dpr);
+        const x0 = Math.round((left + t.left * unit) * dpr), x1 = Math.round((left + (t.left + t.width) * unit) * dpr);
+        const y0 = Math.round((top + t.top * unit) * dpr), y1 = Math.round((top + (t.top + t.height) * unit) * dpr);
         ctx.fillStyle = t.color;
         ctx.fillRect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
       }
     };
     const p = mc.v5;
-    paint(MC.xpBar({ label: '1w', width: w, height: X, filled: w * mc.v1 / 100, ahead: 0 }), 0);
-    paint(MC.grassBar({ label: '5h', width: w, height: H, blockWidth: H, filled: w * p / 100,
-      ahead: w * Math.max(p, mc.ghost) / 100, tone: p >= 85 ? 2 : p >= 60 ? 1 : 0 }), X + gap);
+    paint(MC.grassBar({ label: '5h', width: g.w, height: g.H, blockWidth: g.H, filled: g.w * p / 100,
+      ahead: g.w * Math.max(p, mc.ghost) / 100, tone: p >= 85 ? 2 : p >= 60 ? 1 : 0 }), g.grassTop);
+    paint(MC.xpBar({ label: '1w', width: g.w, height: g.X, filled: g.w * mc.v1 / 100, ahead: 0 }), g.xpTop);
+    // The pasture: animals, effects and any crater, in lane pixels.
+    paint(MC.drawPasture(mc.sim, g.H / g.P).map(([x, y, w, h, color]) => ({ left: x, top: y, width: w, height: h, color })), 0, 0, g.P);
+    // The block under the pointer gets the game's outline and a tooltip.
+    if (mc.pointer && mc.pointer.y >= g.grassTop - 2) {
+      const { x, y } = mc.pointer;
+      if (y < g.grassTop + g.H) {
+        const count = MC.blockCount(g.w, g.H);
+        const cell = g.w / count;
+        const i = Math.floor(x / cell);
+        ctx.strokeStyle = '#0d0d0d';
+        ctx.lineWidth = Math.max(1, dpr);
+        ctx.strokeRect(Math.round(i * cell * dpr) + 0.5, Math.round(g.grassTop * dpr) + 0.5, Math.round(cell * dpr) - 1, Math.round(g.H * dpr) - 1);
+      }
+      const tip = tipFor(g, x, y);
+      ctx.font = `${12 * dpr}px ui-monospace, Menlo, monospace`;
+      const tw = ctx.measureText(tip).width + 12 * dpr;
+      const th = 20 * dpr;
+      const tx = Math.max(0, Math.min(canvas.width - tw, x * dpr - tw / 2));
+      const ty = Math.max(0, (g.grassTop - 24) * dpr);
+      ctx.fillStyle = '#1a0b24'; ctx.fillRect(tx, ty, tw, th);
+      ctx.strokeStyle = '#3a1a6e'; ctx.lineWidth = 2 * dpr; ctx.strokeRect(tx + dpr, ty + dpr, tw - 2 * dpr, th - 2 * dpr);
+      ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'middle'; ctx.fillText(tip, tx + 6 * dpr, ty + th / 2);
+    }
     if (mc.v5 !== state.used5 || mc.v1 !== state.used1) mc.raf = requestAnimationFrame(paintMinecraft);
+  };
+  const tickPasture = () => {
+    if (state.palette !== 'minecraft' || !MC || !mc.sim) return;
+    if (!reduced) mc.sim = MC.stepPasture(mc.sim, simInput(mcGeom(), mc.v5 ?? state.used5));
+    if (!mc.raf) mc.raf = requestAnimationFrame(paintMinecraft);
+  };
+  // Pointer over the pasture, from the bars or the mascot's lane above them.
+  const pastureAt = e => {
+    const rect = $('mcbars').getBoundingClientRect();
+    if (state.palette !== 'minecraft' || e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return null;
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+  const pastureMove = e => {
+    const at = pastureAt(e);
+    mc.pointer = at;
+    if (at && mc.sim) {
+      const g = mcGeom();
+      const dir = Math.sign(at.x - mc.lastX);
+      const turned = dir !== 0 && dir !== mc.dir;
+      mc.strokes = turned ? (mc.sim.frame - mc.strokeAt <= 6 ? mc.strokes + 1 : 1) : mc.strokes;
+      if (turned) mc.strokeAt = mc.sim.frame;
+      if (mc.strokes >= 4 && at.y < g.grassTop) { mc.sim = MC.petPasture(mc.sim, at.x / g.P); mc.strokes = 0; }
+      mc.dir = dir || mc.dir; mc.lastX = at.x;
+    }
+    if (!mc.raf) mc.raf = requestAnimationFrame(paintMinecraft);
+  };
+  // A click on an animal is for the animal; true if it hit one.
+  const pastureClick = e => {
+    const at = pastureAt(e);
+    if (!at || !mc.sim) return false;
+    const g = mcGeom();
+    const { pasture, hit } = MC.pokePasture(mc.sim, at.x / g.P, at.y / g.P);
+    if (!hit) return false;
+    mc.sim = pasture;
+    return true;
   };
   const renderMinecraft = projected => {
     const on = state.palette === 'minecraft';
     $('bars').classList.toggle('blocky', on);
     $('character-row').hidden = !(on || CAST.includes(state.mascot));
-    if (!on) { $('bars').style.height = ''; walker.style.bottom = ''; mc.v5 = mc.v1 = null; return; }
+    if (!on) { $('bars').style.height = ''; walker.style.bottom = ''; mc.v5 = mc.v1 = null; mc.sim = null; return; }
     mc.ghost = projected;
     if (!mc.raf) mc.raf = requestAnimationFrame(paintMinecraft);
   };
-  addEventListener('resize', () => { if (state.palette === 'minecraft' && !mc.raf) mc.raf = requestAnimationFrame(paintMinecraft); });
+  addEventListener('resize', () => { mc.sim = null; if (state.palette === 'minecraft' && !mc.raf) mc.raf = requestAnimationFrame(paintMinecraft); });
 
   const render = () => {
     for (const [id, used] of [['fill5', state.used5], ['fill1', state.used1]]) {
@@ -247,7 +321,9 @@
   bars.addEventListener('mouseenter', () => { state.hovering = true; render(); });
   bars.addEventListener('mouseleave', () => { setTimeout(() => { if (!$('card').matches(':hover')) { state.hovering = false; render(); } }, 450); });
   $('card').addEventListener('mouseleave', () => { state.hovering = false; render(); });
-  bars.addEventListener('click', () => { state.pinned = !state.pinned; render(); });
+  bars.addEventListener('click', e => { if (pastureClick(e)) return; state.pinned = !state.pinned; render(); });
+  bars.addEventListener('mousemove', pastureMove);
+  bars.addEventListener('mouseleave', () => { mc.pointer = null; });
   $('card').addEventListener('click', e => {
     if (e.target.closest('#card-close')) { state.pinned = false; state.hovering = false; }
     else if (e.target.closest('#card-gear')) { $('settings-sim').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
@@ -262,16 +338,17 @@
   };
   const overCrab = cell => cell >= hero.x && cell <= hero.x + 16;
   walker.addEventListener('mousemove', e => {
+    pastureMove(e);
     const cell = pointerCell(e);
     hero.hovered = overCrab(cell);
     hero.move(cell / walker.width);
     walker.style.cursor = hero.hovered ? 'pointer' : 'default';
   });
-  walker.addEventListener('mouseleave', () => { hero.hovered = false; });
+  walker.addEventListener('mouseleave', () => { hero.hovered = false; mc.pointer = null; });
   // One click on the crab pokes it and opens settings, as in the plugin; here
   // that means the settings controls beside the demo light up.
   walker.addEventListener('click', e => {
-    if (!overCrab(pointerCell(e))) return;
+    if (!overCrab(pointerCell(e))) { pastureClick(e); return; }
     hero.poke();
     const controls = $('controls');
     controls.classList.add('flash');
@@ -320,6 +397,7 @@
       if (!reduced) m.tick(props);
       m.paint(canvas, props);
     }
+    tickPasture();
     for (const { canvas, m } of minis) { if (!reduced) m.tick({ pose: 'idle', level: 'ok' }); m.paint(canvas, { pose: 'idle', level: 'ok' }); }
     for (const { canvas, m, kind } of pets) {
       // Each card cycles through moods so visitors see more than idle.
