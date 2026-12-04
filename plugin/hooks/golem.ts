@@ -1,4 +1,4 @@
-import { mascot } from './sprite';
+import { mascot, MINECRAFT_ZOOM } from './sprite';
 import { drawGolem } from './minecraft';
 
-export default mascot(drawGolem, { res: 2, ownOverlays: true });
+export default mascot(drawGolem, { zoom: MINECRAFT_ZOOM, ownOverlays: true });

@@ -28,11 +28,13 @@ export type DrawContext = {
   walking: boolean;
   rested: boolean;           // the window just reset after heavy use
 };
-// How a mascot is drawn: res 2 draws on a grid twice as fine (32 pixels
-// across instead of 16), and ownOverlays means it draws its own 'out' and
-// 'rested' scenes (the Minecraft cast: a bed, experience orbs) instead of the
-// engine's battery and sparkles.
-export type MascotOptions = { res?: number; ownOverlays?: boolean };
+// How a mascot is drawn: zoom draws its whole region that much bigger (the
+// Minecraft cast, drawn to the game's proportions, stands about two rows
+// tall), and ownOverlays means it draws its own 'out' scene (a bed) instead
+// of the engine's battery and sparkles.
+export type MascotOptions = { zoom?: number; ownOverlays?: boolean };
+// How much bigger the Minecraft cast is drawn; register.tsx sizes its region to match.
+export const MINECRAFT_ZOOM = 1.4;
 
 export const TICK_MS = 140;
 // The region is wider than a 16-pixel sprite so it can walk, and a row taller
@@ -146,7 +148,7 @@ export function advance(state: State, props: MascotProps): State {
 }
 
 export function mascot(draw: (ctx: DrawContext) => Rect[], options: MascotOptions = {}): ClientModule<MascotProps, State> {
-  const res = options.res ?? 1;
+  const zoom = options.zoom ?? 1;
   return (props, surface: ClientSurface<State>) => {
     const { Box } = surface.elements;
     latest.set(surface, props);
@@ -200,8 +202,8 @@ export function mascot(draw: (ctx: DrawContext) => Rect[], options: MascotOption
 
     const animated = props.motion && !surface.isMotionReduced;
     const s = animated ? state : fresh();
-    const column = 0.155 * props.scale;
-    const row = 0.09 * props.scale;
+    const column = 0.155 * props.scale * zoom;
+    const row = 0.09 * props.scale * zoom;
     const asked = animated ? props.pose : props.pose === 'sleep' ? 'sleep' : 'idle';
     // Out of quota: asleep until the reset, whatever else is going on.
     // A reset after heavy use plays as a cheer, with sparkles added below.
@@ -218,7 +220,7 @@ export function mascot(draw: (ctx: DrawContext) => Rect[], options: MascotOption
       t: s.reaction ? s.frame - s.reactionAt : s.frame - s.actionAt,
       reaction: s.reaction, walking: s.action === 'walk', rested: asked === 'rested',
     };
-    let rects = res === 1 ? draw(ctx) : draw(ctx).map(([x, y, w, h, c]): Rect => [x / res, y / res, w / res, h / res, c]);
+    let rects = draw(ctx);
     // Reactions the engine adds on top of any mascot.
     const t = ctx.t;
     let lift = 0;

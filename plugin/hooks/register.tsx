@@ -7,7 +7,8 @@ import { MINECRAFT_MASCOTS } from './mascot-types';
 import { blockHeights, insets, resolveLanguage, restore, seed, sizes, strings, thickness } from './settings';
 import { palettes, tone } from './palette';
 import type { UsageRow } from './usage-card';
-import { GRID_H, GRID_W } from './sprite';
+import { GRID_H, GRID_W, MINECRAFT_ZOOM } from './sprite';
+import { standWidth } from './minecraft';
 import type { SettingsRow } from './settings-card';
 import { COLUMN_GAP, LABEL_COLUMNS, TWO_COLUMNS_FROM, wrapRows } from './settings-card';
 import { addSample, forecast, LOOKBACK } from './forecast';
@@ -17,7 +18,6 @@ import type { Settings } from './settings';
 import { blockCount, digState, heartsBar, heartsWidth, materialOf, mineBar } from './bar-layout';
 import type { Material } from './bar-layout';
 import type { MineProps } from './mine';
-import { LANE_H } from './mine-sim';
 
 const display = atom({ plugin: 'glowbar', key: 'display' } as const, {
   now: 0, claude: waiting,
@@ -454,7 +454,7 @@ export const register: Register = (on, options) => {
           '1. **用量条**：两条细线贴在输入框上沿，下面是 5 小时额度，上面是每周额度。悬停看已用多少、几点重置；点一下用量条让卡片一直开着。',
           '2. **吉祥物就是你的 5 小时额度**：用得少时活蹦乱跳；过 60% 开始犯困、慢慢眨眼；过 85% 冒汗、来回踱步；用完了趴下，头顶亮一个空电池；额度重置时满血欢呼。',
           '3. **设置**：点一下吉祥物。第一行"风格"一键换吉祥物和配色（Claude、Codex、萤火、Minecraft），也可以在下面单独选。',
-          '4. **Minecraft 风格**：5 小时用量条是一排方块，剩下的方块就是剩下的额度。角色从右往左挖，Claude 干活时它挥镐，正在挖的那块按游戏里的 10 级裂纹碎开，挖掉的方块掉出物品飞到它手里；颜色变暗的方块是照这个速度重置前会挖到的。挖什么看角色：史蒂夫挖石头和矿石，末影人挖末地石，狼在雪地，铁傀儡挖铁矿，苦力怕和猪挖草方块。用到 60% 角色饿了，不再蹦跳，停下来吃东西；85% 开始掉血闪红，天黑了，苦力怕摸过来（角色是苦力怕时来的是僵尸），点它三下打退它，角色会欢呼；100% 苦力怕会炸，角色上床睡到重置。重置就是天亮：方块从左到右长回来，经验球飞来，没走的僵尸在阳光下烧掉。每周用量是下面的 10 颗心，按半颗算，只剩两颗时会抖。"角色"一行可以换史蒂夫、苦力怕、僵尸、末影人、蜘蛛、猪、狼、铁傀儡。',
+          '4. **Minecraft 风格**：5 小时用量条是一排方块，剩下的方块就是剩下的额度。你选的生物从右往左挖，站在挖出的矿道里；Claude 干活时它挥镐，正在挖的那块按游戏里的 10 级裂纹碎开；颜色暗一点的方块是照这个速度重置前会挖到的。挖什么看生物：史蒂夫挖石头和矿石，末影人挖末地石，狼在雪地，铁傀儡挖铁矿，苦力怕和猪挖草方块。用到 60% 它饿了，不再蹦跳，会停下来吃东西；85% 它时不时闪红掉血（苦力怕引信发白，铁傀儡开裂）；100% 它上床睡到重置。每周用量是下面的 10 颗心，按半颗算，只剩两颗时会抖。"角色"一行可以换史蒂夫、苦力怕、僵尸、末影人、蜘蛛、猪、狼、铁傀儡，都按游戏模型的真实比例画。',
           '5. **演示**：输入 `/glowbar demo`，16 秒看完整个周期。',
         ].join('\n')
         : [
@@ -462,7 +462,7 @@ export const register: Register = (on, options) => {
           "1. **Bars**: two thin lines on the composer's top edge, the 5-hour window below and the week above. Hover for how much is used and when it resets; click the bars to keep the card open.",
           '2. **The mascot is your 5-hour window**: lively while there is plenty left; drowsy with slow blinks past 60%; sweating and pacing past 85%; flat out with an empty battery at 100%; and cheering when the window resets.',
           '3. **Settings**: click the mascot. The first row, Style, sets the mascot and colors in one tap (Claude, Codex, Firefly, Minecraft); the rows below pick them separately.',
-          '4. **Minecraft style**: the 5-hour bar is a row of blocks, and the blocks left are the quota left. Your character mines in from the right: it swings a pickaxe while Claude works, the block it’s on cracks through the game’s ten stages, and each broken block drops an item that flies to it. Darker blocks are where this pace digs to by reset. What it mines depends on who: Steve finds stone and ore, the enderman end stone, the wolf snowy grass, the iron golem iron ore, the creeper and the pig grass. At 60% it gets hungry: no more hopping, and it stops to eat. At 85% it flashes red as it takes damage, night falls and a creeper creeps up (a zombie, if your character is the creeper); click it three times to beat it off and your character cheers. At 100% the creeper goes off and your character sleeps in a bed until the reset. The reset is dawn: the blocks grow back left to right, experience orbs fly in, and a zombie still about burns in the sun. The week is the ten hearts below, in half hearts; they shake when you’re down to two. The Character row picks Steve, a creeper, a zombie, an enderman, a spider, a pig, a wolf or an iron golem.',
+          '4. **Minecraft style**: the 5-hour bar is a row of blocks, and the blocks left are the quota left. The creature you pick mines in from the right and stands in its tunnel: it swings while Claude works, and the block it’s on cracks through the game’s ten stages. Darker blocks are where this pace digs to by reset. What it mines depends on who: Steve finds stone and ore, the enderman end stone, the wolf snowy grass, the iron golem iron ore, the creeper and the pig grass. At 60% it gets hungry: no more hopping, and it stops to eat. At 85% it flashes red now and then as it takes damage (the creeper’s fuse fizzes, the iron golem cracks). At 100% it sleeps in a bed until the reset. The week is the ten hearts below, in half hearts; they shake when you’re down to two. The Character row picks Steve, a creeper, a zombie, an enderman, a spider, a pig, a wolf or an iron golem, each drawn to the game model’s own proportions.',
           '5. **Demo**: run `/glowbar demo` to watch a whole window in 16 seconds.',
         ].join('\n') };
     }
@@ -493,11 +493,6 @@ export const register: Register = (on, options) => {
       e = { ...e, data: action };
     }
     if (e.data === 'glowbar:miss') return {};
-    // A mob hit at the mine: the mascot cheers.
-    if (typeof e.data === 'string' && e.data.startsWith('glowbar:hit:')) {
-      if (session.active) react($, session, 'done', 1500);
-      return {};
-    }
     // A row continued on another line has an id like character~2.
     const patch = typeof e.data === 'string' && e.data.startsWith('glowbar:set:')
       ? patches[e.data.slice('glowbar:set:'.length).replace(/~\d+:/, ':')] : undefined;
@@ -685,26 +680,27 @@ export const register: Register = (on, options) => {
     ];
     const stackHeight = blocky ? blocksBottom + blockHeight : 2 * barHeight + 0.065;
     const hoverBottom = Math.max(0, edgeOffset) - 0.1;
-    // Mobs are a little smaller than the mascot; their lane sits on the blocks.
-    const animalScale = (scale > 0 ? scale : sizes.medium) * 0.8;
-    const laneHeight = LANE_H * 0.09 * animalScale;
     const stackTop = edgeOffset + stackHeight - hoverBottom;
-    // The hover zone covers both bars and a little above them (the mine's
-    // lane too), so it is easy to hit.
-    const zoneHeight = blocky ? stackTop + laneHeight + 0.3 : Math.max(0.8, stackHeight + 0.4);
-    // The mascot's region is wider than the sprite so it can walk about.
-    const mascotWidth = GRID_W * 0.155 * scale;
-    const mascotHeight = GRID_H * 0.09 * scale;
+    // The hover zone covers both bars and a little above them (room for the
+    // Minecraft tooltip too), so it is easy to hit.
+    const zoneHeight = blocky ? stackTop + 1.3 : Math.max(0.8, stackHeight + 0.4);
+    // The mascot's region is wider than the sprite so it can walk about. The
+    // Minecraft cast is drawn bigger, at the game's proportions.
+    const zoom = isMinecraft(settings.mascot) ? MINECRAFT_ZOOM : 1;
+    const unit = 0.155 * scale * zoom;
+    const mascotWidth = GRID_W * unit;
+    const mascotHeight = GRID_H * 0.09 * scale * zoom;
     // Minecraft: the mascot mines its way in from the right, so it stands in
     // the tunnel against the face, on top of the blocks until the tunnel is
     // wide enough. A sprite's feet are one pixel above its region's bottom,
-    // and the sprite is 16 of its region's 24 pixels, centred.
+    // and the model stands centred in its region.
     const material: Material = materialOf(settings.mascot);
     const blockCells = blockCount(width, blockHeight / 0.58);
     const tunnel = blocky ? digState(blockCells, short ?? 0).mined * (width / blockCells) : 0;
-    const inTunnel = blocky && tunnel >= 16 * 0.155 * scale + 0.2;
-    const mascotRight = inTunnel ? right + tunnel - 20 * 0.155 * scale : right;
-    const mascotBottom = !blocky ? 0.30 : (inTunnel ? blocksBottom : stackHeight) - 0.09 * scale + 0.01;
+    const stand = standWidth(settings.mascot) * unit;
+    const inTunnel = blocky && tunnel >= stand + 0.2;
+    const mascotRight = inTunnel ? right + tunnel - GRID_W / 2 * unit - stand / 2 : right;
+    const mascotBottom = !blocky ? 0.30 : (inTunnel ? blocksBottom : stackHeight) - 0.09 * scale * zoom + 0.01;
     const cardBottom = Math.max(0.6, 0.38 + edgeOffset + mascotHeight);
     // While a card slides in it rises the last third of a row into place.
     const rise = (3 - session.cardStep) * 0.12;
@@ -739,8 +735,7 @@ export const register: Register = (on, options) => {
       ahead: short === null || projected['5h'] === null ? 0 : projected['5h']!,
       weekly: weekly ?? 0,
       weeklyAhead: weekly === null || projected['1w'] === null ? 0 : projected['1w']!,
-      material, mob: settings.mascot === 'creeper' ? 'zombie' : 'creeper',
-      level, rested: pose === 'rested', working: pose === 'working', motion, scale: animalScale,
+      motion,
       tips: zhTips ? {
         block: `${blockName} · 5 小时还剩 ${100 - used5}%`, cracking: `正在挖的${blockName} · 裂得越厉害，越快挖穿`,
         doomed: '照这个速度，重置前会被挖到这里', tunnel: `挖空的矿道 · 5 小时已用 ${used5}%`,

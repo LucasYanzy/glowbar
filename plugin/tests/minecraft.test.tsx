@@ -1,9 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing';
 import { blockAt, blockCount, crackPixels, digState, halves, heartsBar, materialOf, mineBar, minePart } from '../hooks/bar-layout';
 import type { Tile } from '../hooks/bar-layout';
-import { drawMine, freshMine, LANE_H, pokeMine, stepMine } from '../hooks/mine-sim';
-import type { Mine, MineInput } from '../hooks/mine-sim';
-import { drawCreeper, drawEnderman, drawGolem, drawPig, drawSpider, drawSteve, drawWolf, drawZombie } from '../hooks/minecraft';
+import { drawCreeper, drawEnderman, drawGolem, drawPig, drawSpider, drawSteve, drawWolf, drawZombie, standWidth } from '../hooks/minecraft';
 import type { DrawContext, Rect } from '../hooks/sprite';
 import { layout, wrapRows } from '../hooks/settings-card';
 
@@ -89,80 +87,6 @@ test('the week is ten hearts, in half hearts; hearts this pace loses get a white
   expect(risky.some(t => t.heart === 0 && t.color === '#f2f2f2')).toBe(false);
 });
 
-const lane = (over: Partial<MineInput> = {}): MineInput => ({
-  width: 200, face: 120, cell: 6, blockPx: 6, mined: 10, chip: '#7f7f7f', drop: '#2e2e2e',
-  level: 'ok', rested: false, working: false, mob: 'creeper', ...over,
-});
-const run = (m: Mine, input: MineInput, frames: number) => {
-  let q = m;
-  for (let i = 0; i < frames; i++) q = stepMine(q, input);
-  return q;
-};
-
-test('a broken block bursts and its item flies to the miner; work throws chips off the face', () => {
-  let m = freshMine(lane(), 3);
-  m = stepMine(m, lane({ mined: 11, face: 114 }));
-  const drop = m.fx.find(f => f.kind === 'drop')!;
-  expect(drop.color).toBe('#2e2e2e');
-  expect(drop.x).toBe(114 + 3);
-  expect(m.fx.filter(f => f.kind === 'chip').length).toBeGreaterThanOrEqual(8);
-  // It flies right, toward the miner, and is gone once picked up.
-  const x0 = Math.min(...drawMine(run(m, lane({ mined: 11, face: 114 }), 16)).filter(r => r[4] === '#2e2e2e').map(r => r[0]));
-  expect(x0).toBeGreaterThan(114);
-  expect(run(m, lane({ mined: 11, face: 114 }), 60).fx.some(f => f.kind === 'drop')).toBe(false);
-  // Chips fly while Claude works, not while it rests.
-  expect(run(freshMine(lane(), 1), lane({ working: true }), 12).fx.some(f => f.kind === 'chip')).toBe(true);
-  expect(run(freshMine(lane(), 1), lane(), 12).fx.some(f => f.kind === 'chip')).toBe(false);
-});
-
-test('near the limit a creeper comes for the miner; three hits beat it, at 100% it goes off', () => {
-  let m = run(freshMine(lane(), 5), lane({ level: 'low' }), 20);
-  expect(m.mob).toBeNull();
-  m = run(m, lane({ level: 'critical', face: 40 }), 120);
-  expect(m.mob?.kind).toBe('creeper');
-  expect(m.mob?.mode).toBe('hiss');
-  // It stops on the last block, short of the face.
-  expect(m.mob!.x + 6).toBeLessThanOrEqual(40);
-  // Hit it: knocked back, red; three hits and it's gone, leaving gunpowder.
-  const at = (q: Mine) => [q.mob!.x + 3, LANE_H - 5] as const;
-  let hit = pokeMine(m, ...at(m));
-  expect(hit.hit).toBe('creeper');
-  expect(hit.mine.mob!.x).toBeLessThan(m.mob!.x);
-  expect(hit.mine.mob!.hp).toBe(2);
-  hit = pokeMine(hit.mine, ...at(hit.mine));
-  hit = pokeMine(hit.mine, ...at(hit.mine));
-  expect(hit.mine.mob).toBeNull();
-  expect(hit.mine.fx.some(f => f.kind === 'drop' && f.color === '#5c5c5c')).toBe(true);
-  // A miss falls through to the bars.
-  expect(pokeMine(m, 0, 0).hit).toBeNull();
-  // It doesn't come straight back.
-  expect(run(hit.mine, lane({ level: 'critical', face: 40 }), 100).mob).toBeNull();
-  // Left alone, it goes off when the window runs out.
-  const boom = stepMine(m, lane({ level: 'out', face: 40 }));
-  expect(boom.mob).toBeNull();
-  expect(boom.fx.filter(f => f.kind === 'boom').length).toBeGreaterThan(8);
-  // Plenty left again: it slinks off.
-  const calm = run(m, lane({ level: 'ok', face: 40 }), 80);
-  expect(calm.mob).toBeNull();
-});
-
-test('for the creeper it is a zombie, and at dawn a zombie burns while the blocks grow back', () => {
-  let m = run(freshMine(lane({ mob: 'zombie' }), 9), lane({ mob: 'zombie', level: 'critical', face: 50 }), 200);
-  expect(m.mob?.kind).toBe('zombie');
-  m = run(m, lane({ mob: 'zombie', level: 'out', face: 0, mined: 33 }), 5);
-  expect(m.mob?.kind).toBe('zombie');
-  // Reset: the blocks come back, experience orbs fly, the zombie catches fire.
-  m = stepMine(m, lane({ mob: 'zombie', level: 'ok', rested: true, face: 198, mined: 0 }));
-  expect(m.mob?.mode).toBe('burn');
-  expect(m.fx.filter(f => f.kind === 'orb').length).toBe(6);
-  expect(m.regrow).toBe(1);
-  m = run(m, lane({ mob: 'zombie', level: 'ok', rested: true, face: 198, mined: 0 }), 12);
-  expect(m.fx.some(f => f.kind === 'flame')).toBe(true);
-  expect(m.fx.some(f => f.kind === 'sparkle')).toBe(true);
-  m = run(m, lane({ mob: 'zombie', level: 'ok', rested: true, face: 198, mined: 0 }), 40);
-  expect(m.mob).toBeNull();
-});
-
 const cast = { steve: drawSteve, creeper: drawCreeper, zombie: drawZombie, enderman: drawEnderman,
   spider: drawSpider, pig: drawPig, wolf: drawWolf, golem: drawGolem };
 const ctx = (over: Partial<DrawContext> = {}): DrawContext => ({
@@ -177,12 +101,13 @@ test('every Minecraft character stays on its grid in every pose, level and actio
   const actions = [null, 'blink', 'look-left', 'look-right', 'wave', 'walk', 'dance'] as const;
   for (const [name, draw] of Object.entries(cast)) {
     for (const pose of poses) for (const level of levels) for (const action of actions) for (const frame of [0, 1, 2, 3, 5, 8, 13]) {
-      for (const look of [-1, 0, 1] as const) for (const rested of [false, true]) {
-        const rects = draw(ctx({ pose, level, action, frame, look, t: frame, walking: action === 'walk', rested }));
+      for (const look of [-1, 0, 1] as const) {
+        const rects = draw(ctx({ pose, level, action, frame, look, t: frame, walking: action === 'walk' }));
         expect(rects.length).toBeGreaterThan(5);
         for (const [x, y, w, h] of rects) {
-          // The fine grid: 32 across, ground under row 21; things float up to 6 above.
-          const inside = x >= 0 && x + w <= 32 && y >= -6 && y + h <= 22 && w > 0 && h > 0;
+          // The sprite grid: the region runs 4 either side of the 16 sprite
+          // columns, the engine's spare row is above, and the ground is under row 11.
+          const inside = x >= -4 - 1e-9 && x + w <= 20 + 1e-9 && y >= -1.6 && y + h <= 11 + 1e-9 && w > 0 && h > 0;
           if (!inside) throw new Error(`${name} ${pose}/${level}/${action} frame ${frame}: ${[x, y, w, h]}`);
         }
       }
@@ -199,10 +124,17 @@ test('each character lives the window the way the game would', () => {
     const reddened = ([, , , , c]: Rect) => parseInt(c.slice(1, 3), 16) >= 140 && parseInt(c.slice(3, 5), 16) <= 115 && parseInt(c.slice(5, 7), 16) <= 115;
     if (!hurt.every(reddened)) throw new Error(`${name} has no hurt flash`);
     if (draw(ctx({ level: 'critical', frame: 5 })).every(reddened)) throw new Error(`${name} is always red`);
-    // Out: in bed until the reset. Reset: experience orbs.
+    // Out: in bed until the reset.
     if (!colors(draw(ctx({ level: 'out', pose: 'sleep' }))).has('#a12a2a')) throw new Error(`${name} is not in bed`);
-    if (!colors(draw(ctx({ pose: 'done', rested: true, frame: 2 }))).has('#7fd81f')) throw new Error(`${name} gets no orbs`);
+    // Standing on the ground, at the game's proportions.
+    const feet = Math.max(...draw(ctx({ frame: 1 })).map(([, y, , h]) => y + h));
+    if (Math.abs(feet - 11) > 1e-9) throw new Error(`${name} is not on the ground`);
   }
+  // Steve is the player model: twice as tall as he is wide.
+  const steve = drawSteve(ctx({ frame: 1 }));
+  const width = Math.max(...steve.map(([x, , w]) => x + w)) - Math.min(...steve.map(([x]) => x));
+  const height = 11 - Math.min(...steve.map(([, y]) => y));
+  expect(Math.abs(height / width - 2)).toBeLessThan(0.01);
   // Steve eats bread; the pig a carrot; the wolf a porkchop.
   expect(colors(drawSteve(ctx({ level: 'low', frame: 3 }))).has('#c8913f')).toBe(true);
   expect(colors(drawPig(ctx({ level: 'low', frame: 3 }))).has('#ef8a1f')).toBe(true);
@@ -216,13 +148,13 @@ test('each character lives the window the way the game would', () => {
   expect(cracks('critical')).toBeGreaterThan(cracks('low'));
   // The wolf's tail drops as the window fills, the way a tamed wolf's shows its health.
   const tailTop = (level: DrawContext['level']) => Math.min(...drawWolf(ctx({ level, frame: 5 }))
-    .filter(([x, , , , c]) => x >= 28 && c === '#cdc9c2').map(([, y]) => y));
+    .filter(([x, , , , c]) => x >= 12.2 && c === '#c9c5bd').map(([, y]) => y));
   expect(tailTop('ok')).toBeLessThan(tailTop('low'));
   expect(tailTop('low')).toBeLessThan(tailTop('critical'));
   // Steve swings a pickaxe at the face (on his right, the viewer's left); the enderman carries end stone.
   const pick = drawSteve(ctx({ pose: 'working', frame: 0 })).filter(r => r[4] === '#5ce1e6');
   expect(pick.length).toBeGreaterThan(0);
-  expect(Math.max(...pick.map(([x, , w]) => x + w))).toBeLessThanOrEqual(16);
+  expect(Math.max(...pick.map(([x, , w]) => x + w))).toBeLessThanOrEqual(8);
   expect(colors(drawEnderman(ctx({ pose: 'working' }))).has('#dbdea0')).toBe(true);
 });
 
@@ -284,7 +216,7 @@ test('the Minecraft style mines blocks with the mascot in the tunnel, and shows 
   // The mine's strip sits over the bars and draws the hearts itself.
   const mine = (await ui.find({ key: 'mine' }))?.props as { module: string; props: Record<string, unknown> } | undefined;
   expect(mine?.module).toContain('mine.ts');
-  expect(mine?.props).toMatchObject({ level: 'ok', rested: false, motion: true, material: 'stone', mob: 'creeper', percent: 41, weekly: 70 });
+  expect(mine?.props).toMatchObject({ motion: true, percent: 41, weekly: 70 });
   const tips = mine?.props.tips as Record<string, string>;
   expect(tips.block).toBe('石头和矿石 · 5 小时还剩 59%');
   expect(tips.hearts).toBe('生命值 · 本周还剩 30%（3 颗心）');
@@ -298,12 +230,15 @@ test('the Minecraft style mines blocks with the mascot in the tunnel, and shows 
   await ui.pointer({ type: 'leave', x: 2, y: 1, in: 'mine' });
   await clock.advance(800);
   await click('mascot');
-  // Steve stands in his tunnel, against the face, below the top of the blocks.
+  // Steve stands in his tunnel, below the top of the blocks, his model's
+  // left edge at the face; he is drawn bigger, about two rows tall.
   const zone = keyed('mascot-zone')!;
   const base = keyed('bar-5h')!.right;
   expect(zone.bottom).toBeLessThan(blocks.bottom);
-  expect(zone.right).toBeGreaterThan(base);
-  expect(zone.right + zone.width).toBeGreaterThan(base + blocks.width - tunnel.left - 0.01);
+  const unit = zone.width / 24;
+  const leftEdge = zone.right + 12 * unit + standWidth('steve') * unit / 2;
+  expect(Math.abs(leftEdge - (base + blocks.width - tunnel.left))).toBeLessThan(0.01);
+  expect(zone.height).toBeGreaterThan(2);
   expect((await ui.find({ key: 'mascot' }))?.props).toMatchObject({ module: expect.stringContaining('steve.ts') });
   // The Character row picks any of the eight; a long row continues on a second line.
   const ids = (await card()).rows.map(row => row.id);
@@ -316,10 +251,9 @@ test('the Minecraft style mines blocks with the mascot in the tunnel, and shows 
   const wolfRow = (await card()).rows.find(row => row.choices.some(c => c.value === 'wolf'))!;
   await chip(`glowbar:set:${wolfRow.id}:wolf`);
   expect((await ui.find({ key: 'mascot' }))?.props).toMatchObject({ module: expect.stringContaining('wolf.ts') });
-  // The wolf digs snowy grass; for the creeper, the mob is a zombie.
-  expect(((await ui.find({ key: 'mine' }))?.props as { props: Record<string, unknown> }).props.material).toBe('snow');
-  await chip(`glowbar:set:${creeperRow.id}:creeper`);
-  expect(((await ui.find({ key: 'mine' }))?.props as { props: Record<string, unknown> }).props.mob).toBe('zombie');
+  // The wolf digs snowy grass.
+  const snow = (await ui.findAll({ type: 'Box' })).find(box => box.props.key === '5h-b0-p0')?.props as { backgroundColor: string } | undefined;
+  expect(snow?.backgroundColor).toBe('#f4fbfb');
   // Back to Claude: the smooth bars return and the row goes away.
   await chip('glowbar:set:style:claude');
   const after = await ui.findAll({ type: 'Box' });

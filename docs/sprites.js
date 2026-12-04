@@ -146,8 +146,8 @@
     steve: MC.drawSteve, creeper: MC.drawCreeper, zombie: MC.drawZombie, enderman: MC.drawEnderman,
     spider: MC.drawSpider, pig: MC.drawPig, wolf: MC.drawWolf, golem: MC.drawGolem,
   });
-  // The cast is drawn on a grid twice as fine, and draws its own bed and
-  // experience orbs (the plugin's mascot(draw, { res: 2, ownOverlays: true })).
+  // The cast draws its own bed (the plugin's mascot(draw, { ownOverlays: true }));
+  // site.js draws it bigger, as the plugin does (MINECRAFT_ZOOM).
   const FINE = new Set(['steve', 'creeper', 'zombie', 'enderman', 'spider', 'pig', 'wolf', 'golem']);
 
   function create(kind, { gridW = 24, walkLength = 1 } = {}) {
@@ -195,10 +195,11 @@
     };
     m.paint = (canvas, props) => {
       const ctx = canvas.getContext('2d');
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      // Canvases may be drawn at a multiple of the sprite grid.
-      ctx.setTransform(canvas.width / gridW, 0, 0, canvas.height / 13, 0, 0);
+      // Canvases may have any resolution; each rectangle is snapped to whole
+      // canvas pixels so model pixels stay crisp.
+      const sx = canvas.width / gridW;
+      const sy = canvas.height / 13;
       const fine = FINE.has(kind);
       const center = (m.x + SPRITE_W / 2) / gridW;
       const look = m.hovered ? (m.pointer < center - 0.12 ? -1 : m.pointer > center + 0.12 ? 1 : 0)
@@ -211,7 +212,6 @@
         action: pose === 'idle' ? (m.action === 'doze' ? 'blink' : m.action) : m.action === 'blink' ? 'blink' : null,
         t, reaction: m.reaction, walking: m.action === 'walk', rested: props.pose === 'rested',
       });
-      if (fine) rects = rects.map(([x, y, w, h, c]) => [x / 2, y / 2, w / 2, h / 2, c]);
       let lift = 0;
       if (m.reaction === 'hop' || m.action === 'hop') lift = [-1, -2, -2, -1, 0][Math.min(4, t)] ?? 0;
       if (m.reaction === 'spin' && Math.floor(t / 2) % 2 === 1) rects = rects.map(([x, y, w, h, c]) => [SPRITE_W - x - w, y, w, h, c]);
@@ -228,12 +228,14 @@
       if (out && !fine) rects = [...rects, ...battery(m.frame)];
       if (props.pose === 'rested' && !fine) rects = [...rects, ...sparkles(m.frame)];
       for (const [x, y, w, h, c] of rects) {
+        const x0 = Math.round((m.x + x) * sx);
+        const y0 = Math.round((1 + lift + y) * sy);
         ctx.fillStyle = c;
-        ctx.fillRect(m.x + x, 1 + lift + y, w, h);
+        ctx.fillRect(x0, y0, Math.max(1, Math.round((m.x + x + w) * sx) - x0), Math.max(1, Math.round((1 + lift + y + h) * sy) - y0));
       }
     };
     return m;
   }
 
-  window.Glowbar = { create, draw, GRID_H: 13 };
+  window.Glowbar = { create, draw, GRID_H: 13, isMinecraft: kind => FINE.has(kind), MINECRAFT_ZOOM: 1.4 };
 })();
