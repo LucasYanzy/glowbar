@@ -146,6 +146,9 @@
     steve: MC.drawSteve, creeper: MC.drawCreeper, zombie: MC.drawZombie, enderman: MC.drawEnderman,
     spider: MC.drawSpider, pig: MC.drawPig, wolf: MC.drawWolf, golem: MC.drawGolem,
   });
+  // The cast is drawn on a grid twice as fine, and draws its own bed and
+  // experience orbs (the plugin's mascot(draw, { res: 2, ownOverlays: true })).
+  const FINE = new Set(['steve', 'creeper', 'zombie', 'enderman', 'spider', 'pig', 'wolf', 'golem']);
 
   function create(kind, { gridW = 24, walkLength = 1 } = {}) {
     const home = Math.floor((gridW - SPRITE_W) / 2);
@@ -192,7 +195,11 @@
     };
     m.paint = (canvas, props) => {
       const ctx = canvas.getContext('2d');
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      // Canvases may be drawn at a multiple of the sprite grid.
+      ctx.setTransform(canvas.width / gridW, 0, 0, canvas.height / 13, 0, 0);
+      const fine = FINE.has(kind);
       const center = (m.x + SPRITE_W / 2) / gridW;
       const look = m.hovered ? (m.pointer < center - 0.12 ? -1 : m.pointer > center + 0.12 ? 1 : 0)
         : m.action === 'look-left' ? -1 : m.action === 'look-right' ? 1 : 0;
@@ -202,12 +209,13 @@
       let rects = draw[kind]({
         pose, level: props.level, frame: m.frame, hovered: m.hovered, look,
         action: pose === 'idle' ? (m.action === 'doze' ? 'blink' : m.action) : m.action === 'blink' ? 'blink' : null,
-        t, reaction: m.reaction, walking: m.action === 'walk',
+        t, reaction: m.reaction, walking: m.action === 'walk', rested: props.pose === 'rested',
       });
+      if (fine) rects = rects.map(([x, y, w, h, c]) => [x / 2, y / 2, w / 2, h / 2, c]);
       let lift = 0;
       if (m.reaction === 'hop' || m.action === 'hop') lift = [-1, -2, -2, -1, 0][Math.min(4, t)] ?? 0;
       if (m.reaction === 'spin' && Math.floor(t / 2) % 2 === 1) rects = rects.map(([x, y, w, h, c]) => [SPRITE_W - x - w, y, w, h, c]);
-      if (m.reaction === 'shy') rects = [...rects, [3, 6, 2, 1, '#f49aa8'], [11, 6, 2, 1, '#f49aa8']];
+      if (m.reaction === 'shy' && !fine) rects = [...rects, [3, 6, 2, 1, '#f49aa8'], [11, 6, 2, 1, '#f49aa8']];
       if (m.reaction === 'hearts') {
         for (const [k, dx] of [[0, 2], [1, 11], [2, 6]]) {
           const phase = t - k * 3;
@@ -217,8 +225,8 @@
           rects.push([dx, y, 1, 1, c], [dx + 2, y, 1, 1, c], [dx, y + 1, 3, 1, c], [dx + 1, y + 2, 1, 1, c]);
         }
       }
-      if (out) rects = [...rects, ...battery(m.frame)];
-      if (props.pose === 'rested') rects = [...rects, ...sparkles(m.frame)];
+      if (out && !fine) rects = [...rects, ...battery(m.frame)];
+      if (props.pose === 'rested' && !fine) rects = [...rects, ...sparkles(m.frame)];
       for (const [x, y, w, h, c] of rects) {
         ctx.fillStyle = c;
         ctx.fillRect(m.x + x, 1 + lift + y, w, h);

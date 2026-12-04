@@ -1,275 +1,408 @@
 import type { DrawContext, Rect } from './sprite';
 
-// The Minecraft cast: eight blocky mobs drawn on the same 16-pixel grid as the
-// crab, with the same energy rules (lively under 60% of the 5-hour window,
-// drowsy past it, nervous near the limit, flat out at 100%), each in its own
-// way: the wolf's tail drops the way a tamed wolf's tail shows its health, and
-// the creeper starts to flash white near the limit, as if its fuse were lit.
+// The Minecraft cast, drawn the way the game builds them: every head is an
+// 8×8 face, and widths follow the models (Steve's head and body 8, arms 4;
+// the enderman's limbs 2; the iron golem's body 18). They are drawn on a grid
+// twice as fine as the other mascots (32 across, 22 down, ground under row
+// 21; the engine scales it, see mascot(draw, { res: 2 })).
 //
-// This file has no runtime imports on purpose: scripts/build-site.mjs strips
-// the types and ships it to the website as docs/minecraft.js, so the site and
-// the plugin always draw the same pixels.
+// What they do follows the game's own rules, mapped onto the 5-hour window:
+//   working              Steve swings a pickaxe at the face; the enderman
+//                        carries off a block, as endermen do
+//   60%+ used (hungry)   low food: no sprinting, so no hops, and they eat:
+//                        bread, a carrot, a porkchop, or the hunger icon shakes
+//   85%+ (starving)      a red hurt flash now and then, as starvation damage;
+//                        the creeper's fuse flashes white; the golem cracks
+//   100% (out)           in bed until the reset, as you sleep through a night
+//   reset                experience orbs fly in
+// and a tamed wolf's tail sits lower as its health drops, so the wolf's tail
+// is the window.
+//
+// No runtime imports: scripts/build-site.mjs ships this file to the website.
+
+type Palette = Record<string, string>;
+
+// Rows of characters, one per pixel ('.' is clear); runs become rectangles.
+const art = (x0: number, y0: number, rows: readonly string[], pal: Palette): Rect[] => {
+  const out: Rect[] = [];
+  rows.forEach((row, y) => {
+    let x = 0;
+    while (x < row.length) {
+      const ch = row[x] ?? '.';
+      let end = x + 1;
+      while (end < row.length && row[end] === ch) end++;
+      const color = pal[ch];
+      if (ch !== '.' && color) out.push([x0 + x, y0 + y, end - x, 1, color]);
+      x = end;
+    }
+  });
+  return out;
+};
+const mirror = (rects: Rect[]): Rect[] => rects.map(([x, y, w, h, c]): Rect => [32 - x - w, y, w, h, c]);
+const shift = (rects: Rect[], dx: number, dy: number): Rect[] => rects.map(([x, y, w, h, c]): Rect => [x + dx, y + dy, w, h, c]);
+
+// Starvation damage: the game tints a hurt mob red for a moment.
+const hex = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+const redden = (c: string) => {
+  if (!/^#[0-9a-f]{6}$/i.test(c)) return c;
+  const [r = 0, g = 0, b = 0] = hex(c);
+  return `#${[r + (255 - r) * 0.55, g * 0.45, b * 0.45].map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+};
+const hurt = (rects: Rect[]): Rect[] => rects.map(([x, y, w, h, c]): Rect => [x, y, w, h, redden(c)]);
 
 type Mood = {
-  asleep: boolean; working: boolean; cheer: boolean; tired: boolean; blink: boolean;
-  bob: number; sag: number; step: number; waveUp: boolean; danceLeft: boolean; dance: boolean;
+  asleep: boolean; out: boolean; working: boolean; cheer: boolean; blink: boolean;
+  hungry: boolean; eating: boolean; starving: boolean; hurtNow: boolean;
+  bob: number; step: number; armUp: boolean; danceLeft: boolean;
 };
-
 const mood = (ctx: DrawContext): Mood => {
   const { pose, level, frame, hovered, action, t, reaction, walking } = ctx;
-  const asleep = pose === 'sleep';
+  const out = level === 'out';
+  const asleep = pose === 'sleep' || out;
   const working = pose === 'working';
   const cheer = hovered || pose === 'send' || pose === 'done' || reaction === 'hearts' || reaction === 'hop';
-  // Past 60% of the 5-hour window: heavy lids and a slouch, until you play with it.
-  const tired = level === 'low' && !asleep && !cheer && reaction === null;
+  const hungry = level === 'low' && !asleep;
+  const starving = level === 'critical' && !asleep;
   const dance = action === 'dance';
   return {
-    asleep, working, cheer, tired, dance,
+    asleep, out, working, cheer, hungry, starving,
+    // Hungry and idle: a bite every few seconds.
+    eating: hungry && !cheer && !working && reaction === null && frame % 44 < 12,
+    hurtNow: starving && frame % 22 < 2,
     blink: asleep || pose === 'typing' || action === 'blink' || reaction === 'shy',
-    bob: (pose === 'idle' && !action && frame % 28 < 2 ? 1 : 0) + (pose === 'done' && frame % 4 < 2 ? -1 : 0),
-    sag: asleep || tired ? 1 : 0,
+    bob: pose === 'done' && frame % 4 < 2 ? -2 : 0,
     step: (walking || working || dance) && frame % 2 === 0 ? 1 : 0,
-    waveUp: action === 'wave' && Math.floor(t / 2) % 2 === 0,
+    armUp: action === 'wave' && Math.floor(t / 2) % 2 === 0,
     danceLeft: dance && Math.floor(t / 2) % 2 === 0,
   };
 };
 
-const zzz = (frame: number, color: string): Rect[] => [0, 1].flatMap(k => {
+const zzz = (frame: number): Rect[] => [0, 1].flatMap(k => {
   const phase = (frame + k * 6) % 12;
-  const top = 2 - Math.floor(phase / 4) - k;
-  const left = 12 + k * 2;
-  return phase < 9 ? [[left, top, 2, 1, color], [left + 1, top + 1, 1, 1, color], [left, top + 2, 2, 1, color]] as Rect[] : [];
+  const top = 4 - Math.floor(phase / 2) - k * 3;
+  const left = 22 + k * 4;
+  return phase < 9 ? art(left, top, ['ZZZ', '..Z', '.Z.', 'Z..', 'ZZZ'], { Z: '#e8e8e8' }) : [];
 });
-const sweat = (frame: number, left: number, top: number): Rect[] =>
-  (frame % 10 < 7 ? [[left, top + (frame % 10 < 4 ? 0 : 1), 1, 2, '#8ec5ff']] : []);
-const nervous = (ctx: DrawContext, m: Mood) => ctx.level === 'critical' && !m.asleep;
-// Legs that start at row y and reach the ground (row 10), squashed when sagging,
-// lifted off it during a jump.
-const reach = (y: number, full: number) => Math.max(1, Math.min(full, 11 - y));
 
-// A humanoid: Steve and the zombie share the body and differ in colors, face and arms.
-type Humanoid = { hair: string; skin: string; shade: string; shirt: string; pants: string; eyeWhite: string; eye: string; mouth: string };
-const humanoid = (ctx: DrawContext, c: Humanoid, arms: 'normal' | 'forward', tool: boolean): Rect[] => {
-  const m = mood(ctx);
+// Items and effects, all from the game.
+const BREAD = ['..bBBb', '.bBBBBb', 'bBBBBBb', '.bbbbb.'];
+const BREAD_PAL = { B: '#c8913f', b: '#8e5f25' };
+const CARROT = ['....gg', '...gg.', '..OO..', '.OO...', 'OO....'];
+const CARROT_PAL = { O: '#ef8a1f', g: '#4f9a2a' };
+const PORKCHOP = ['.PPPw', 'PPPPw', 'PpPPw', '.PPw.'];
+const PORKCHOP_PAL = { P: '#e3787a', p: '#c75a5f', w: '#f4e7e1' };
+// The hunger bar's icon, shaking as it does in the game when you're hungry.
+const SHANK = ['...MMm', '..MMMMm', '..MMMMm', '.bMMMm.', 'b.bm...', '.b.....'];
+const SHANK_PAL = { M: '#b8662d', m: '#7d4219', b: '#efe4cc' };
+const crumbs = (frame: number, x: number, y: number): Rect[] => [0, 1, 2].flatMap(k => {
+  const phase = (frame + k * 3) % 9;
+  return phase < 6 ? [[x + k * 2 - 1, y + phase, 1, 1, k === 1 ? '#8e5f25' : '#d9a85a'] as Rect] : [];
+});
+const shank = (frame: number, x: number): Rect[] => art(x + (frame % 2 ? 1 : 0), -6 + (frame % 4 < 2 ? 0 : 1), SHANK, SHANK_PAL);
+// Experience orbs fly in from all sides after a reset.
+const ORB_STARTS: readonly (readonly [number, number])[] = [[2, -4], [28, -2], [1, 12], [30, 14], [16, -5]];
+const orbs = (frame: number): Rect[] => ORB_STARTS.flatMap(([sx, sy], k): Rect[] => {
+  const p = ((frame + k * 3) % 12) / 12;
+  const x = Math.round(sx + (16 - sx) * p) - 1;
+  const y = Math.round(sy + (8 - sy) * p) - 1;
+  const glow = (frame + k) % 4 < 2;
+  return [[x, y + 1, 3, 1, '#7fd81f'], [x + 1, y, 1, 3, '#7fd81f'], [x + 1, y + 1, 1, 1, glow ? '#fffb9a' : '#d6ff52']];
+});
+// A red bed, side on: pillow left, blanket right. The head lies on the pillow.
+const bed = (frame: number, face: Rect[]): Rect[] => [
+  [3, 19, 3, 3, '#5e4426'], [26, 19, 3, 3, '#5e4426'],
+  [2, 17, 28, 2, '#8b6a3e'], [2, 17, 28, 1, '#a07c4a'],
+  [11, 13, 19, 4, '#a12a2a'], [11, 13, 19, 1, '#c43a3a'], [11, 16, 19, 1, '#7e1f1f'],
+  [2, 13, 9, 4, '#e6e6e6'], [2, 13, 9, 1, '#ffffff'],
+  ...shift(face, 3 - 12, 6),
+  ...zzz(frame),
+];
+
+// ---- Faces, 8×8, placed at x 12–19 like the game's head on a 32-wide model.
+type Face = (open: boolean, look: -1 | 0 | 1) => Rect[];
+
+const steveFace: Face = (open, look) => art(12, 0, [
+  'HHhHHHhH',
+  'HHHHHhHH',
+  'HSSSSSSH',
+  'SSSSSSSS',
+  !open ? 'SssSSssS' : look < 0 ? 'SBWSSBWS' : look > 0 ? 'SWBSSWBS' : 'SWBSSBWS',
+  'SSSNNSSS',
+  'SSMMMMSS',
+  'sSSSSSSs',
+], { H: '#3a2715', h: '#4c331d', S: '#c48b68', s: '#a87355', W: '#ffffff', B: '#4b3c8f', N: '#94593a', M: '#6a3f2a' });
+
+const zombieFace: Face = open => art(12, 0, [
+  'DDDDDDDD',
+  'DgDDDgDD',
+  'GGGGGGGG',
+  'GGgGGGGG',
+  open ? 'GEEGGEEG' : 'GggGGggG',
+  'GGGnnGGG',
+  'GgGGGGgG',
+  'GGgggGGG',
+], { D: '#2c4f22', G: '#4f8a3a', g: '#3e7030', E: '#0e0e0e', n: '#33602a' });
+
+const CREEPER_PAL = { A: '#5cb546', B: '#4a9a3a', C: '#7bcb6b', D: '#3b7d2f', K: '#0f0f0f', k: '#222222' };
+const creeperFace: Face = open => art(12, 0, [
+  'ACAABAAC',
+  'BAACAABA',
+  open ? 'AKKAAKKA' : 'ADDAADDA',
+  open ? 'CKKBAKKC' : 'CAABAAAC',
+  'ABAkkACA',
+  'AAkkkkBA',
+  'BAkkkkAA',
+  'AAkCAkAB',
+], CREEPER_PAL);
+
+const endermanFace: Face = (open, look) => art(12, 0, [
+  'KkKKKKkK',
+  'KKKjKKKK',
+  'KKKKKKkK',
+  'kKKKKKKK',
+  open ? (look < 0 ? 'LPKKKLPK' : look > 0 ? 'KPLKKKPL' : 'PLPKKPLP') : 'KjjKKjjK',
+  'KKKKKKKK',
+  'KjKKKKjK',
+  'KKKKKKKK',
+], { K: '#141414', k: '#1e1e1e', j: '#0a0a0a', P: '#cc00fa', L: '#e58cfb' });
+
+const SPIDER_PAL = { F: '#3d332e', f: '#2f2723', R: '#c8102e', r: '#8e0b20', H: '#ff4a4a', x: '#4a1414' };
+const spiderFace: Face = open => art(12, 10, [
+  'FFfFFfFF',
+  'FfFFFFfF',
+  open ? 'FrFFFFrF' : 'FxFFFFxF',
+  open ? 'FRHFFHRF' : 'FxxFFxxF',
+  open ? 'FfrFFrfF' : 'FfxFFxfF',
+  'FFFFFFFF',
+  'FfFffFfF',
+  'FFFFFFFF',
+], SPIDER_PAL);
+
+const pigFace: Face = (open, look) => [
+  ...art(12, 8, [
+    'PPPPPPPP',
+    'PpPPPPpP',
+    'PPPPPPPP',
+    open ? (look < 0 ? 'KWPPPPKW' : look > 0 ? 'WKPPPPWK' : 'WKPPPPKW') : 'ppPPPPpp',
+    'PPPPPPPP',
+    'PPPPPPPP',
+    'PpPPPPpP',
+    'pPPPPPPp',
+  ], { P: '#f0a5a2', p: '#e08b8d', W: '#ffffff', K: '#1a1a1a' }),
+  ...art(14, 12, ['SSSS', 'NSSN', 'SSSS'], { S: '#f7bab6', N: '#a4505e' }),
+];
+
+const golemFace = (open: boolean, look: -1 | 0 | 1, cracks: number): Rect[] => [
+  ...art(12, 0, [
+    'IIiIIIII',
+    'IIIIIiII',
+    'bbbbbbbb',
+    'IbIIIIbI',
+    open ? `I${look < 0 ? 'R' : 'r'}IIII${look > 0 ? 'R' : 'r'}I` : 'IiIIIIiI',
+    'IIIIIIII',
+    'IiIIIIII',
+    'IIIIIIiI',
+  ], { I: '#dcd6cc', i: '#c4bdb2', b: '#8e877c', R: '#d01e1e', r: '#a61f1f' }),
+  [15, 4, 2, 5, '#c4bdb2'], [15, 8, 2, 1, '#a39c90'],
+  ...(cracks > 0 ? art(12, 0, ['......c.', '.....c..', '........', 'c.......'], { c: '#5e5850' }) : []),
+];
+
+// ---- Steve and the zombie: the player model.
+type Body = { shirt: string; shirtShade: string; skin: string; skinShade: string; pants: string; pantsShade: string; shoes: string };
+const STEVE: Body = { shirt: '#00a3a3', shirtShade: '#008585', skin: '#c48b68', skinShade: '#a87355', pants: '#3f3fa8', pantsShade: '#2f2f86', shoes: '#4a4a4a' };
+const ZOMBIE: Body = { shirt: '#00a3a3', shirtShade: '#008585', skin: '#4f8a3a', skinShade: '#3e7030', pants: '#463aa5', pantsShade: '#352b84', shoes: '#3a3a3a' };
+
+const playerModel = (ctx: DrawContext, m: Mood, face: Face, b: Body, zombie: boolean): Rect[] => {
   const { frame, look } = ctx;
-  const top = Math.min(1, m.bob + m.sag);
   const swing = m.working && Math.floor(frame / 2) % 2 === 0;
-  const rightUp = m.cheer || m.waveUp || (m.dance && !m.danceLeft) || (tool && swing);
-  const leftUp = m.cheer || (m.dance && m.danceLeft);
-  // Eyes: white then pupil; the pupils move to follow the pointer.
-  const pupilLeft = look === 1 ? 6 : 5;
-  const pupilRight = look === -1 ? 9 : 10;
-  const eyeY = top + 2;
-  const eyes: Rect[] = m.blink
-    ? [[5, eyeY, 2, 1, c.shade], [9, eyeY, 2, 1, c.shade]]
-    : m.tired
-      ? [[5, eyeY, 2, 1, c.shade], [9, eyeY, 2, 1, c.shade], [pupilLeft, eyeY, 1, 1, c.eye], [pupilRight, eyeY, 1, 1, c.eye]]
-      : [[5, eyeY, 2, 1, c.eyeWhite], [9, eyeY, 2, 1, c.eyeWhite],
-        [look === 0 ? 6 : pupilLeft, eyeY, 1, 1, c.eye], [look === 0 ? 9 : pupilRight, eyeY, 1, 1, c.eye]];
-  const arm = (left: number, up: boolean): Rect[] => arms === 'forward' && !up
-    // Arms held out in front, the way zombies walk.
-    ? [[left, top + 6, 2, 1, c.shirt], [left, top + 7, 2, 1, c.skin]]
+  // The pickaxe is in the right hand (the viewer's left), toward the face being mined.
+  const rightUp = m.cheer || m.armUp || (m.danceLeft === false && ctx.action === 'dance');
+  const leftUp = m.cheer || m.danceLeft || (!zombie && m.working && swing);
+  // Arms: 4 wide, sleeve then hand. A zombie holds them out in front of it,
+  // so from the front only the fists show.
+  const arm = (x: number, up: boolean): Rect[] => zombie && !up
+    ? [[x, 8, 4, 4, b.skin], [x, 11, 4, 1, b.skinShade]]
     : up
-      ? [[left, top + 3, 2, 2, c.skin], [left, top + 5, 2, 2, c.shirt]]
-      : [[left, top + 6, 2, 1, c.shirt], [left, top + 7, 2, 2, c.skin]];
-  const legs: Rect[] = [[5 - m.step, top + 9, 3, reach(top + 9, 2), c.pants], [8 + m.step, top + 9, 3, reach(top + 9, 2), c.pants]];
-  const pick: Rect[] = !tool || !m.working ? [] : rightUp
-    ? [[13, top + 0, 1, 4, '#6b4a2a'], [11, top + 0, 5, 1, '#5ce1e6'], [11, top + 1, 1, 1, '#5ce1e6'], [15, top + 1, 1, 1, '#5ce1e6']]
-    : [[13, top + 7, 1, 3, '#6b4a2a'], [12, top + 9, 3, 1, '#5ce1e6']];
+      ? [[x, 1, 4, 4, b.skin], [x, 1, 4, 1, b.skinShade], [x, 5, 4, 3, b.shirt], [x, 7, 4, 1, b.shirtShade]]
+      : [[x, 8, 4, 3, b.shirt], [x, 10, 4, 1, b.shirtShade], [x, 11, 4, 4, b.skin], [x, 14, 4, 1, b.skinShade]];
+  const legs: Rect[] = [
+    [12 - m.step, 15, 4, 6, b.pants], [12 - m.step, 15, 1, 6, b.pantsShade], [12 - m.step, 21, 4, 1, b.shoes],
+    [16 + m.step, 15, 4, 6, b.pants], [19 + m.step, 15, 1, 6, b.pantsShade], [16 + m.step, 21, 4, 1, b.shoes],
+  ];
+  // While hungry Steve eats bread; the zombie, rotten flesh. The hand comes up to the mouth.
+  const eating: Rect[] = m.eating
+    ? [[20, 4, 4, 4, b.skin], [20, 8, 4, 3, b.shirt],
+      ...(zombie ? art(15, 5, ['.rRR', 'rRRr', 'RRr.'], { R: '#9a5a3a', r: '#6e3a24' }) : art(14, 5, BREAD, BREAD_PAL)),
+      ...crumbs(frame, 16, 8)]
+    : [];
+  const pick: Rect[] = zombie || !m.working ? [] : mirror(swing
+    ? [[25, 0, 1, 7, '#6b4a2a'], [22, 0, 7, 1, '#5ce1e6'], [21, 1, 2, 1, '#5ce1e6'], [27, 1, 2, 1, '#5ce1e6'], [24, 0, 3, 1, '#9ff5f7']]
+    : [[24, 10, 1, 7, '#6b4a2a'], [21, 16, 7, 1, '#5ce1e6'], [20, 15, 2, 1, '#5ce1e6'], [27, 15, 2, 1, '#5ce1e6']]);
   return [
     ...legs,
-    [5, top + 6, 6, 3, c.shirt], [7, top + 6, 2, 1, c.skin],
-    ...arm(3, leftUp), ...arm(11, rightUp),
-    [5, top, 6, 6, c.skin], [5, top, 6, 1, c.hair], [5, top + 1, 1, 1, c.hair], [10, top + 1, 1, 1, c.hair],
-    ...eyes,
-    [7, top + 3, 2, 1, c.shade], [6, top + 4, 4, 1, c.mouth],
+    [12, 8, 8, 7, b.shirt], [12, 14, 8, 1, b.shirtShade], [15, 8, 2, 1, b.skin],
+    ...arm(8, leftUp), ...(m.eating ? [] : arm(20, rightUp)),
+    ...face(!m.blink, look),
+    ...eating,
     ...pick,
-    ...(nervous(ctx, m) ? sweat(frame, 1, top + 1) : []),
-    ...(m.asleep ? zzz(frame, '#c8b6aa') : []),
   ];
 };
 
-export const drawSteve = (ctx: DrawContext): Rect[] => humanoid(ctx, {
-  hair: '#3b2a1a', skin: '#c99068', shade: '#9c6a4a', shirt: '#2fa8a8', pants: '#3b3b9a',
-  eyeWhite: '#ffffff', eye: '#4a3fb8', mouth: '#7a4a32',
-}, 'normal', true);
+// Everything shared: the bed when out, orbs after a reset, the red flash
+// when starving, the shaking hunger icon for mobs that don't eat, a hop.
+const finish = (ctx: DrawContext, m: Mood, body: Rect[], face: Rect[], shankFor: boolean): Rect[] => {
+  if (m.out) return bed(ctx.frame, face);
+  let rects = shift(body, 0, m.bob);
+  if (m.hungry && shankFor && ctx.frame % 44 < 12) rects = [...rects, ...shank(ctx.frame, 13)];
+  if (m.asleep) rects = [...rects, ...zzz(ctx.frame)];
+  if (ctx.rested) rects = [...rects, ...orbs(ctx.frame)];
+  return m.hurtNow ? hurt(rects) : rects;
+};
 
-export const drawZombie = (ctx: DrawContext): Rect[] => humanoid(ctx, {
-  hair: '#2f5a26', skin: '#5f9e4a', shade: '#3f7034', shirt: '#2a9a9a', pants: '#463aa5',
-  eyeWhite: '#203a1c', eye: '#0d0d0d', mouth: '#2f5a26',
-}, 'forward', false);
+export const drawSteve = (ctx: DrawContext): Rect[] => {
+  const m = mood(ctx);
+  return finish(ctx, m, playerModel(ctx, m, steveFace, STEVE, false), steveFace(false, 0), false);
+};
 
-// Creeper: the face is the whole character. Near the limit it flashes white,
-// the way a creeper does right before it goes off.
-const CREEPER_SPOTS: readonly (readonly [number, number, 0 | 1])[] = [
-  [4, 0, 1], [7, 0, 0], [10, 1, 1], [4, 3, 0], [11, 4, 1], [5, 5, 1], [10, 5, 0],
-  [6, 6, 0], [9, 7, 1], [5, 8, 1], [8, 8, 0], [4, 9, 0], [10, 10, 1],
-];
+export const drawZombie = (ctx: DrawContext): Rect[] => {
+  const m = mood(ctx);
+  return finish(ctx, m, playerModel(ctx, m, zombieFace, ZOMBIE, true), zombieFace(false, 0), false);
+};
+
+// Creeper: no arms, four stubby feet. Near the limit its fuse is lit: it
+// swells and flashes white, as it does before it goes off.
 export const drawCreeper = (ctx: DrawContext): Rect[] => {
   const m = mood(ctx);
-  const { frame, look } = ctx;
-  const fuse = nervous(ctx, m) && frame % 6 < 3;
-  const base = fuse ? '#f4f4f4' : '#4fae46';
-  const light = fuse ? '#ffffff' : '#82d468';
-  const dark = fuse ? '#d8d8d8' : '#2f7d2b';
-  const face = fuse ? '#9a9a9a' : '#101010';
-  const top = Math.min(1, m.bob + m.sag);
-  const f = 4 + look;
-  const eyes: Rect[] = m.blink
-    ? [[f + 1, top + 2, 2, 1, dark], [f + 5, top + 2, 2, 1, dark]]
-    : m.tired
-      ? [[f + 1, top + 2, 2, 1, face], [f + 5, top + 2, 2, 1, face]]
-      : [[f + 1, top + 1, 2, 2, face], [f + 5, top + 1, 2, 2, face]];
-  return [
-    [4 - m.step, top + 9, 4, reach(top + 9, 2), base], [8 + m.step, top + 9, 4, reach(top + 9, 2), base],
-    [5, top + 6, 6, 3, base],
-    [4, top, 8, 6, base],
-    ...CREEPER_SPOTS.filter(([, y]) => top + y <= 10).map(([x, y, k]): Rect => [x, top + y, 1, 1, k ? light : dark]),
-    ...eyes,
-    [f + 3, top + 3, 2, 1, face], [f + 2, top + 4, 4, 1, face], [f + 2, top + 5, 1, 1, face], [f + 5, top + 5, 1, 1, face],
-    ...(m.asleep ? zzz(frame, '#c8b6aa') : []),
+  const fuse = m.starving && ctx.frame % 6 < 3;
+  const pal = fuse ? { A: '#f2f2f2', B: '#e0e0e0', C: '#ffffff', D: '#cfcfcf', K: '#8a8a8a', k: '#9a9a9a' } : CREEPER_PAL;
+  const swell = fuse ? 1 : 0;
+  const body: Rect[] = [
+    ...art(12 - m.step, 16, ['AABA', 'BACA', 'AAAB', 'CABA', 'AABA', 'DDDD'], pal),
+    ...art(16 + m.step, 16, ['ABAA', 'ACAB', 'BAAA', 'ABAC', 'ABAA', 'DDDD'], pal),
+    ...art(12 - swell, 8, (swell ? ['AABACAABAA', 'BACAABAACA', 'AAABAACAAB', 'CAABAABACA', 'AACAABAAAB', 'BAABACAACA', 'AACAABAAAB', 'ABAACAABAA']
+      : ['AABACAAB', 'BACAABAA', 'AAABAACA', 'CAABAABA', 'AACAABAA', 'BAABACAA', 'AACAABAA', 'ABAACAAB']), pal),
+    ...art(12, 0, ['ACAABAAC', 'BAACAABA', !m.blink ? 'AKKAAKKA' : 'ADDAADDA', !m.blink ? 'CKKBAKKC' : 'CAABAAAC',
+      'ABAkkACA', 'AAkkkkBA', 'BAkkkkAA', 'AAkCAkAB'], pal),
   ];
+  return finish(ctx, m, body, creeperFace(false, 0), true);
 };
 
-// Enderman: tall and thin, purple eyes and drifting purple specks. While
-// Claude works it carries a grass block about, as endermen do.
+// Enderman: tall and thin, 2-pixel limbs, purple eyes and portal particles.
+// While Claude works it carries a block, as endermen pick blocks up.
+const END_STONE = ['EeEEEeEE', 'EEEdEEEe', 'eEEEEEdE', 'EEdEeEEE', 'EEEEEEeE', 'dEeEEdEE', 'EEEEEEEE', 'EeEdEEeE'];
+const END_STONE_PAL = { E: '#dbdea0', e: '#c7ca8a', d: '#eceeb8' };
 export const drawEnderman = (ctx: DrawContext): Rect[] => {
   const m = mood(ctx);
   const { frame, look } = ctx;
-  const top = Math.min(1, m.bob + m.sag);
-  const body = '#161616';
   const limb = '#0e0e0e';
-  const eyeHi = m.tired || m.asleep ? '#7a3f8a' : '#e27af7';
-  const eyeLo = m.tired || m.asleep ? '#4a2456' : '#c22ce6';
   const carry = m.working;
-  const eyes: Rect[] = m.blink
-    ? [[5 + look, top + 2, 2, 1, '#3a1f40'], [9 + look, top + 2, 2, 1, '#3a1f40']]
-    : [[5 + look, top + 2, 1, 1, eyeLo], [6 + look, top + 2, 1, 1, eyeHi], [9 + look, top + 2, 1, 1, eyeHi], [10 + look, top + 2, 1, 1, eyeLo]];
-  const specks: Rect[] = m.asleep ? [] : [0, 1, 2].flatMap((k): Rect[] => {
-    const phase = (frame + k * 5) % 15;
-    if (phase > 9) return [];
-    return [[[2, 13, 14][k] ?? 2, 9 - Math.floor(phase / (nervous(ctx, m) ? 1 : 2)) % 10, 1, 1, phase % 3 === 0 ? '#e27af7' : '#a03fc0']];
+  const up = m.cheer || m.armUp;
+  const particles: Rect[] = m.asleep ? [] : [0, 1, 2, 3].flatMap((k): Rect[] => {
+    const phase = (frame + k * 4) % 16;
+    if (phase > 11) return [];
+    const x = [5, 26, 8, 24][k] ?? 5;
+    return [[x + (phase % 3) - 1, 18 - phase, 1, 1, ['#b337e6', '#e58cfb', '#6a1b8a', '#cc00fa'][k] ?? '#b337e6']];
   });
-  const armUp = m.cheer || m.waveUp;
-  return [
-    ...specks,
-    [6 - m.step, top + 7, 1, reach(top + 7, 4), limb], [9 + m.step, top + 7, 1, reach(top + 7, 4), limb],
-    [6, top + 4, 4, 3, body],
+  const body: Rect[] = [
+    ...particles,
+    [13 - m.step, 13, 2, 9, limb], [17 + m.step, 13, 2, 9, limb],
+    [12, 8, 8, 5, '#161616'], [12, 12, 8, 1, '#0b0b0b'],
     ...(carry
-      ? [[5, top + 5, 1, 2, limb], [10, top + 5, 1, 2, limb],
-        [6, top + 4, 4, 1, '#6fb542'], [6, top + 5, 4, 2, '#8b5a2b'], [7, top + 5, 1, 1, '#6fb542']] as Rect[]
-      : [[5, top + (armUp ? 1 : 4), 1, 6, limb], [10, top + (armUp ? 1 : 4), 1, 6, limb]] as Rect[]),
-    [4, top, 8, 4, body],
-    ...eyes,
-    ...(nervous(ctx, m) ? sweat(frame, 2, top) : []),
-    ...(m.asleep ? zzz(frame, '#b08ac0') : []),
+      ? [[10, 8, 2, 4, limb], [20, 8, 2, 4, limb], ...art(12, 9, END_STONE, END_STONE_PAL)] as Rect[]
+      : [[10, up ? 1 : 8, 2, 12, limb], [20, up ? 1 : 8, 2, 12, limb]] as Rect[]),
+    ...endermanFace(!m.blink, look),
   ];
+  return finish(ctx, m, body, endermanFace(false, 0), true);
 };
 
-// Spider: a dark body, eight red eyes and three bent legs a side that scuttle.
+// Spider: a round abdomen behind the head, eight red eyes, and legs that
+// rise to a knee above the body and come down wide.
 export const drawSpider = (ctx: DrawContext): Rect[] => {
   const m = mood(ctx);
-  const { frame, look } = ctx;
-  const top = Math.min(1, m.bob + m.sag);
-  const leg = '#3d332c';
-  const eye = m.asleep ? '#4a1414' : m.tired ? '#8a2020' : '#e02a2a';
-  const small = m.asleep ? '#3a1010' : '#b81e1e';
-  const legs = (side: 'l' | 'r'): Rect[] => [0, 1, 2].flatMap((k): Rect[] => {
-    const lift = (m.step + k) % 2 === 0 && (m.step || m.cheer) ? -1 : 0;
-    const y = top + 4 + k * 2 + lift;
-    const rects: Rect[] = [[1 + (k === 0 ? 0 : 1), y, 3 - (k === 0 ? 0 : 1), 1, leg], [k === 0 ? 0 : 1, y + 1, 1, reach(y + 1, 2), leg]];
-    return side === 'l' ? rects : rects.map(([x, ry, w, h, c]): Rect => [16 - x - w, ry, w, h, c]);
+  const leg = '#352c27';
+  const legs = [0, 1, 2, 3].flatMap((k): Rect[] => {
+    const lift = (m.step || m.cheer) && (k + ctx.frame) % 2 === 0 ? 1 : 0;
+    const knee = 9 + k * 2;
+    const foot = 1 + k * 2;
+    return [[foot + 1, knee - 1, 11 - foot, 1, leg], [foot, knee, 1, 21 - knee - lift, leg], [foot + 1, knee - 1, 1, 1, '#463a33']];
   });
-  const eyes: Rect[] = m.blink
-    ? [[5 + look, top + 6, 2, 1, '#3a1010'], [9 + look, top + 6, 2, 1, '#3a1010']]
-    : [[5 + look, top + 6, 2, 1, eye], [9 + look, top + 6, 2, 1, eye], [7 + look, top + 7, 2, 1, small],
-      [4 + look, top + 7, 1, 1, small], [11 + look, top + 7, 1, 1, small]];
-  return [
-    [3, top + 3, 10, 3, '#43382f'], [5, top + 3, 2, 1, '#57493d'], [9, top + 4, 2, 1, '#57493d'],
-    ...legs('l'), ...legs('r'),
-    [4, top + 5, 8, 4, '#544639'], [4, top + 8, 8, 1, '#3d332c'],
-    ...eyes,
-    ...(nervous(ctx, m) ? sweat(frame, 13, top + 1) : []),
-    ...(m.asleep ? zzz(frame, '#c8b6aa') : []),
+  const body: Rect[] = [
+    ...legs, ...mirror(legs),
+    ...art(9, 5, [
+      '..ffffffffff..', '.fFfffFffffFf.', 'fffFfffffFffff', 'ffFfffFffFffFf', 'fffffFfffffFff', '.ffFffffFfffF.',
+    ], { f: '#2f2723', F: '#3f342e' }),
+    ...spiderFace(!m.blink, 0).map(([x, y, w, h, c]): Rect => [x + ctx.look, y, w, h, c]),
   ];
+  return finish(ctx, m, body, spiderFace(false, 0).map(([x, y, w, h, c]): Rect => [x, y - 10, w, h, c]), true);
 };
 
-// Pig: a pink cube head with the flat snout, trotting on four short legs.
+// Pig: the cube head with the flat snout in front of its body, four short legs.
 export const drawPig = (ctx: DrawContext): Rect[] => {
   const m = mood(ctx);
-  const { frame, look } = ctx;
-  const top = Math.min(1, m.bob + m.sag);
-  const pink = '#f0a5a2';
-  const shade = '#d98a8c';
-  const eyes: Rect[] = m.blink
-    ? [[4, top + 3, 2, 1, shade], [10, top + 3, 2, 1, shade]]
-    : m.tired
-      ? [[4, top + 3, 2, 1, shade], [look === 1 ? 5 : 4, top + 3, 1, 1, '#1a1a1a'], [10, top + 3, 2, 1, shade], [look === -1 ? 10 : 11, top + 3, 1, 1, '#1a1a1a']]
-      : [[4, top + 3, 2, 1, '#ffffff'], [look === -1 ? 4 : 5, top + 3, 1, 1, '#1a1a1a'],
-        [10, top + 3, 2, 1, '#ffffff'], [look === 1 ? 11 : 10, top + 3, 1, 1, '#1a1a1a']];
-  const munch = m.working && frame % 4 < 2;
-  return [
-    [4 - m.step, top + 9, 2, reach(top + 9, 2), shade], [10 + m.step, top + 9, 2, reach(top + 9, 2), shade],
-    [3, top + 7, 10, 2, shade],
-    [3, top + 1, 10, 7, pink], [3, top + 7, 10, 1, shade],
-    ...eyes,
-    [6, top + 5 + (munch ? 1 : 0), 4, 2, '#f6c0bd'], [6, top + 5 + (munch ? 1 : 0), 1, 1, '#9b4f5e'], [9, top + 5 + (munch ? 1 : 0), 1, 1, '#9b4f5e'],
-    ...(m.working ? [[11, top + 6, 3, 1, '#e8822c'], [14, top + 5, 1, 2, '#4a8f3e']] as Rect[] : []),
-    ...(nervous(ctx, m) ? sweat(frame, 1, top + 1) : []),
-    ...(m.asleep ? zzz(frame, '#c8b6aa') : []),
+  const munch = (m.eating || m.working) && ctx.frame % 4 < 2 ? 1 : 0;
+  const body: Rect[] = [
+    [11 - m.step, 16, 4, 6, '#e08b8d'], [11 - m.step, 21, 4, 1, '#c97577'],
+    [17 + m.step, 16, 4, 6, '#e08b8d'], [17 + m.step, 21, 4, 1, '#c97577'],
+    [10, 6, 12, 10, '#e7999a'], [10, 15, 12, 1, '#d48384'],
+    ...pigFace(!m.blink, ctx.look).map(([x, y, w, h, c]): Rect => [x, y + (y >= 12 && w <= 4 ? munch : 0), w, h, c]),
+    ...(m.eating || m.working ? art(17, 13 + munch, CARROT, CARROT_PAL) : []),
   ];
+  return finish(ctx, m, body, pigFace(false, 0).map(([x, y, w, h, c]): Rect => [x, y - 8, w, h, c]), false);
 };
 
-// Wolf, side on, with a red collar. A tamed wolf's tail shows its health; this
-// one's shows the 5-hour window: up and wagging, level, then drooping.
+// Wolf, side on and tamed (red collar). Its tail is the window: up while
+// there's plenty, level when hungry, low near the limit.
 export const drawWolf = (ctx: DrawContext): Rect[] => {
   const m = mood(ctx);
   const { frame, level } = ctx;
-  const top = m.bob;
-  const fur = '#e4e2de';
-  const back = '#c9c6c0';
-  const head = top + m.sag;
-  const wag = m.cheer || (!m.asleep && level === 'ok' && frame % 6 < 3) ? 1 : 0;
-  const tail: Rect[] = m.asleep || level === 'critical' || level === 'out'
-    ? [[14, top + 5, 1, 3, back]]
+  const W = '#e3e1dd';
+  const w = '#cdc9c2';
+  const g = '#a8a198';
+  const wag = (m.cheer || level === 'ok') && frame % 4 < 2 ? 1 : 0;
+  const tail: Rect[] = level === 'critical'
+    ? [[28, 9, 2, 2, w], [29, 11, 2, 5, w]]
     : level === 'low' && !m.cheer
-      ? [[14, top + 4, 2, 1, back], [15, top + 5, 1, 1, back]]
-      : [[14, top + 3, 1, 2, back], [14 + wag, top + 1, 1, 2, back]];
-  const eye: Rect[] = m.blink || m.tired ? [[3, head + 4, 1, 1, '#7a7670']] : [[3, head + 4, 1, 1, '#1d1d1d']];
-  return [
-    ...[7, 9, 11, 13].map((x, i): Rect => [x + (i % 2 ? m.step : -m.step), top + 8, 1, reach(top + 8, 3), back]),
-    [6, top + 4, 8, 4, fur], [7, top + 4, 7, 1, back],
+      ? [[28, 8, 4, 2, w]]
+      : [[28, 7, 2, 2, w], [29 + wag, 2, 2, 5, w]];
+  const step = m.step;
+  const head = m.hungry && !m.cheer ? 1 : 0;
+  const body: Rect[] = [
+    [11 - step, 13, 2, 9, w], [15 + step, 13, 2, 9, w], [21 + step, 13, 2, 9, w], [25 - step, 13, 2, 9, w],
+    [18, 7, 10, 6, W], [18, 12, 10, 1, g], [18, 7, 10, 1, w],
+    [10, 5, 8, 8, W], [10, 12, 8, 1, g],
     ...tail,
-    [1, head + 3, 5, 4, fur], [2, head + 2, 1, 1, back], [4, head + 2, 1, 1, back],
-    [0, head + 5, 2, 2, '#cfc6b8'], [0, head + 5, 1, 1, '#2b2b2b'],
-    ...(m.cheer && !m.asleep ? [[1, head + 7, 1, 1, '#e66a7a']] as Rect[] : []),
-    ...eye,
-    [6, head + 4, 1, 3, '#b02e26'],
-    ...(nervous(ctx, m) ? sweat(frame, 5, head) : []),
-    ...(m.asleep ? zzz(frame, '#c8b6aa') : []),
+    [10, 6 + head, 2, 6, '#b02e26'], [10, 11 + head, 2, 1, '#8e2420'],
+    ...art(3, 4 + head, ['.ww..ww.', '.WW..WW.', 'WWWWWWWW', !m.blink ? 'WEWWWWWW' : 'WgWWWWWW', 'WWWWWWWW', 'WWWWWWWW', 'wwwwwwww'],
+      { W, w, g, E: '#1f1f1f' }),
+    ...art(0, 8 + head, ['NSSS', 'SSSS', 'ssss'], { N: '#2e2e2e', S: '#d9d4cc', s: '#bdb7ad' }),
+    ...(m.eating ? art(0, 11 + head, PORKCHOP, PORKCHOP_PAL) : []),
   ];
+  const face = art(12, 0, ['.ww..ww.', 'WWWWWWWW', 'WgWWWWgW', 'WWWWWWWW', 'WWSSSSWW', 'WWSNNSWW', 'wwSSSSww', 'wwwwwwww'],
+    { W, w, g, S: '#d9d4cc', N: '#2e2e2e' });
+  return finish(ctx, m, body, face, false);
 };
 
-// Iron golem: a tall, heavy guard with vines and a long nose. It offers a
-// poppy when you play with it.
+// Iron golem: a heavy guard, body 18 wide, long arms, vines. As it loses
+// health in the game it cracks; here it cracks as the window runs low. It
+// offers a poppy when you play with it.
 export const drawGolem = (ctx: DrawContext): Rect[] => {
   const m = mood(ctx);
-  const { frame, look } = ctx;
-  const top = Math.min(1, m.bob + m.sag);
-  const iron = '#d9d3c3';
-  const shade = '#b4ad9c';
-  const vine = '#4f7f2f';
+  const { frame, level, look } = ctx;
+  const I = '#dcd6cc';
+  const i = '#c4bdb2';
+  const v = '#4e7f2e';
+  const V = '#6a9a3a';
+  const cracks = level === 'critical' ? 2 : level === 'low' ? 1 : 0;
   const swing = m.working || m.step ? (frame % 4 < 2 ? 1 : -1) : 0;
-  const eye = m.asleep || m.blink ? shade : m.tired ? '#6a2a24' : '#b3261e';
-  return [
-    [5 - m.step, top + 8, 2, reach(top + 8, 3), shade], [9 + m.step, top + 8, 2, reach(top + 8, 3), shade],
-    [4, top + 4, 8, 4, iron], [4, top + 7, 8, 1, shade], [4, top + 4, 1, 2, vine], [11, top + 5, 1, 2, vine], [8, top + 7, 1, 1, vine],
-    [1, top + 4 + swing, 2, 6, iron], [13, top + 4 - swing, 2, 6, iron], [1, top + 6 + swing, 1, 1, vine],
-    ...(m.cheer ? [[0, top + 3 - swing, 1, 1, '#d8262a'], [0, top + 4 - swing, 1, 1, '#3f7a2a']] as Rect[] : []),
-    [6, top, 4, 4, iron], [6, top + 1, 4, 1, '#8f8a7e'],
-    [6 + Math.max(0, look), top + 2, 1, 1, eye], [9 + Math.min(0, look), top + 2, 1, 1, eye],
-    [7, top + 2, 2, 3, shade],
-    ...(nervous(ctx, m) ? sweat(frame, 11, top) : []),
-    ...(m.asleep ? zzz(frame, '#c8b6aa') : []),
+  const body: Rect[] = [
+    [9 - m.step, 16, 6, 6, i], [17 + m.step, 16, 6, 6, i], [9 - m.step, 21, 6, 1, '#a39c90'], [17 + m.step, 21, 6, 1, '#a39c90'],
+    [7, 8, 18, 8, I], [7, 15, 18, 1, i], [8, 8, 2, 4, v], [9, 10, 1, 3, V], [21, 9, 2, 5, v], [22, 12, 1, 2, V], [15, 13, 3, 1, v],
+    ...(cracks > 0 ? [[11, 9, 1, 3, '#5e5850'], [12, 11, 2, 1, '#5e5850']] as Rect[] : []),
+    ...(cracks > 1 ? [[18, 10, 1, 4, '#5e5850'], [19, 13, 2, 1, '#5e5850'], [24, 9, 1, 2, '#5e5850']] as Rect[] : []),
+    [3, 8 + swing, 4, 12, I], [3, 19 + swing, 4, 1, i], [3, 10 + swing, 1, 4, v],
+    [25, 8 - swing, 4, 12, I], [25, 19 - swing, 4, 1, i], [28, 13 - swing, 1, 3, v],
+    ...(m.cheer ? art(0, 2 - swing, ['.RR.', 'RYRR', '.RR.', '..g.', '..g.'], { R: '#d8262a', Y: '#2b2b2b', g: '#3f7a2a' }) : []),
+    ...golemFace(!m.blink, look, cracks),
   ];
+  return finish(ctx, m, body, golemFace(false, 0, cracks), false);
 };

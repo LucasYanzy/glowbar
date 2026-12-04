@@ -26,7 +26,13 @@ export type DrawContext = {
   t: number;                 // frames since the action or reaction began
   reaction: Reaction | null; // the answer to a poke or petting
   walking: boolean;
+  rested: boolean;           // the window just reset after heavy use
 };
+// How a mascot is drawn: res 2 draws on a grid twice as fine (32 pixels
+// across instead of 16), and ownOverlays means it draws its own 'out' and
+// 'rested' scenes (the Minecraft cast: a bed, experience orbs) instead of the
+// engine's battery and sparkles.
+export type MascotOptions = { res?: number; ownOverlays?: boolean };
 
 export const TICK_MS = 140;
 // The region is wider than a 16-pixel sprite so it can walk, and a row taller
@@ -139,7 +145,8 @@ export function advance(state: State, props: MascotProps): State {
   return s;
 }
 
-export function mascot(draw: (ctx: DrawContext) => Rect[]): ClientModule<MascotProps, State> {
+export function mascot(draw: (ctx: DrawContext) => Rect[], options: MascotOptions = {}): ClientModule<MascotProps, State> {
+  const res = options.res ?? 1;
   return (props, surface: ClientSurface<State>) => {
     const { Box } = surface.elements;
     latest.set(surface, props);
@@ -209,9 +216,9 @@ export function mascot(draw: (ctx: DrawContext) => Rect[]): ClientModule<MascotP
       // A doze is a long blink as far as the drawing goes.
       action: pose === 'idle' ? (s.action === 'doze' ? 'blink' : s.action) : s.action === 'blink' ? 'blink' : null,
       t: s.reaction ? s.frame - s.reactionAt : s.frame - s.actionAt,
-      reaction: s.reaction, walking: s.action === 'walk',
+      reaction: s.reaction, walking: s.action === 'walk', rested: asked === 'rested',
     };
-    let rects = draw(ctx);
+    let rects = res === 1 ? draw(ctx) : draw(ctx).map(([x, y, w, h, c]): Rect => [x / res, y / res, w / res, h / res, c]);
     // Reactions the engine adds on top of any mascot.
     const t = ctx.t;
     let lift = 0;
@@ -219,7 +226,7 @@ export function mascot(draw: (ctx: DrawContext) => Rect[]): ClientModule<MascotP
     if (s.reaction === 'spin' && Math.floor(t / 2) % 2 === 1) {
       rects = rects.map(([x, y, w, h, c]) => [SPRITE_W - x - w, y, w, h, c]);
     }
-    if (s.reaction === 'shy') rects = [...rects, [3, 6, 2, 1, '#f49aa8'], [11, 6, 2, 1, '#f49aa8']];
+    if (s.reaction === 'shy' && !options.ownOverlays) rects = [...rects, [3, 6, 2, 1, '#f49aa8'], [11, 6, 2, 1, '#f49aa8']];
     if (s.reaction === 'hearts') {
       const hearts: Rect[] = [];
       for (const [k, dx] of [[0, 2], [1, 11], [2, 6]] as const) {
@@ -231,8 +238,8 @@ export function mascot(draw: (ctx: DrawContext) => Rect[]): ClientModule<MascotP
       }
       rects = [...rects, ...hearts];
     }
-    if (props.level === 'out') rects = [...rects, ...battery(s.frame)];
-    if (asked === 'rested') rects = [...rects, ...sparkles(s.frame)];
+    if (props.level === 'out' && !options.ownOverlays) rects = [...rects, ...battery(s.frame)];
+    if (asked === 'rested' && !options.ownOverlays) rects = [...rects, ...sparkles(s.frame)];
     const top = 1 + lift;
     const children = rects.map(([x, y, w, h, color]) => Box({
       position: 'absolute', left: (s.x + x) * column, top: (top + y) * row, width: w * column,

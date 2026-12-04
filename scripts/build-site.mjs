@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Ships the plugin's Minecraft drawing code to the website, so the site draws
 // exactly the pixels the plugin does: strips the TypeScript types from
-// plugin/hooks/{bar-layout,minecraft}.ts and wraps them as docs/minecraft.js
+// plugin/hooks/{bar-layout,minecraft,mine-sim}.ts and wraps them as docs/minecraft.js
 // (window.GlowbarMC). Needs Node 23.2+ for module.stripTypeScriptTypes.
 //
 //   node scripts/build-site.mjs           write docs/minecraft.js
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 // The stripper is marked experimental; its warning is noise here.
 process.removeAllListeners('warning');
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const sources = ['plugin/hooks/bar-layout.ts', 'plugin/hooks/minecraft.ts', 'plugin/hooks/pasture-sim.ts'];
+const sources = ['plugin/hooks/bar-layout.ts', 'plugin/hooks/minecraft.ts', 'plugin/hooks/mine-sim.ts'];
 const names = [];
 // Each file keeps its own scope (their private helpers share names) and hands
 // back what it exports.
