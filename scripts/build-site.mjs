@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 // The stripper is marked experimental; its warning is noise here.
 process.removeAllListeners('warning');
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const sources = ['plugin/hooks/bar-layout.ts', 'plugin/hooks/minecraft.ts', 'plugin/hooks/pasture-sim.ts'];
+const sources = ['plugin/hooks/bar-layout.ts', 'plugin/hooks/minecraft.ts'];
 const names = [];
 // Each file keeps its own scope (their private helpers share names) and hands
 // back what it exports.

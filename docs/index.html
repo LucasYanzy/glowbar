@@ -99,7 +99,7 @@
   .bar.b5 { bottom: 0; } .bar.b1 { bottom: 9px; height: 3px; }
   .bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--bar, var(--accent)); transition: width .9s cubic-bezier(.2,.8,.2,1), background .4s; box-shadow: 0 0 14px var(--bar, var(--accent)), 0 0 4px var(--bar, var(--accent)); }
   .bar.hot { height: 6px; }
-  /* The Minecraft style: a canvas of grass blocks and an experience bar instead. */
+  /* The Minecraft style: a canvas of blocks being mined and hearts instead. */
   .mcbars { display: none; position: absolute; left: 0; bottom: 0; width: 100%; image-rendering: pixelated; }
   .bars.blocky .bar { display: none; }
   .bars.blocky .mcbars { display: block; }
@@ -237,7 +237,7 @@
     <a class="btn primary" href="#install"><span lang="en">Install in one minute</span><span lang="zh">一分钟安装</span> →</a>
     <a class="btn" href="https://github.com/LucasYanzy/glowbar">★ <span lang="en">Star on GitHub</span><span lang="zh">在 GitHub 上 Star</span></a>
   </div>
-  <div class="meta">v2.19 · MIT · <span lang="en">No account · No network · No telemetry</span><span lang="zh">无需账号 · 不联网 · 不收集数据</span></div>
+  <div class="meta">v2.20 · MIT · <span lang="en">No account · No network · No telemetry</span><span lang="zh">无需账号 · 不联网 · 不收集数据</span></div>
 
   <div class="demo reveal" id="demo">
   <div class="stage-wrap" id="stage">
@@ -250,7 +250,7 @@
       </div>
       <div class="composer-area">
         <canvas class="walker" id="walker" aria-label="Mascot"></canvas>
-        <div class="bars" id="bars"><div class="bar b1"><i id="fill1"></i></div><div class="bar b5"><i id="fill5"></i><i class="ghost" id="ghost5"></i></div><canvas class="mcbars" id="mcbars" aria-label="Grass-block pasture usage bar"></canvas></div>
+        <div class="bars" id="bars"><div class="bar b1"><i id="fill1"></i></div><div class="bar b5"><i id="fill5"></i><i class="ghost" id="ghost5"></i></div><canvas class="mcbars" id="mcbars" aria-label="Minecraft mining usage bar"></canvas></div>
         <div class="card" id="card" role="status">
           <div class="head"><span><span lang="en">Claude usage</span><span lang="zh">Claude 用量</span><span id="pin"></span></span><span class="card-actions"><span id="card-gear">⚙ <span lang="en">Settings</span><span lang="zh">设置</span></span><span id="card-close" hidden>✕</span></span></div>
           <div class="row"><b>5h</b><span class="meter"><i id="m5"></i></span><span id="u5"></span><span class="reset" id="r5"></span></div>
@@ -353,17 +353,17 @@
   </div>
   <div class="center reveal mc-head">
     <h3><span lang="en">The Minecraft style</span><span lang="zh">Minecraft 风格</span></h3>
-    <p class="sub"><span lang="en">The 5-hour bar becomes a pasture: what's left is grass, what's used the sheep have eaten down to dirt. Near the limit a creeper sneaks in and hisses at the sheep, and the cat chases it off; at 100% it goes off. Click two sheep for a lamb. The week is the experience bar below. Eight characters to pick from.</span><span lang="zh">5 小时用量条变成一片牧场：剩下的是草，用掉的被羊啃成了泥土。快用完时苦力怕溜进来冲羊嘶嘶响，猫跑来把它赶走；到 100% 它会炸。点两只羊会生小羊。每周用量是下面的经验条。8 个角色可选。</span></p>
+    <p class="sub"><span lang="en">The 5-hour bar is a row of blocks, and the blocks left are the quota left. The creature you pick mines in from the right: it swings while Claude works, and the block it's on cracks through the game's ten stages. At 60% it gets hungry and stops to eat; at 85% it flashes red as it takes damage; at 100% it sleeps in a bed until the reset. The week is ten hearts. What gets mined depends on the creature, and each is drawn to scale with the blocks, as in the game.</span><span lang="zh">5 小时用量条是一排方块，剩下的方块就是剩下的额度。你选的生物从右往左挖：Claude 干活时它挥镐，正在挖的方块按游戏里的 10 级裂纹碎开。用到 60% 它饿了，停下来吃东西；85% 时不时闪红掉血；100% 它上床睡到重置。每周用量是 10 颗心。挖什么方块看生物，每个都和方块同比例，跟游戏里一样。</span></p>
   </div>
   <div class="mascots mc">
-    <div class="mascot-card reveal" data-pet="steve"><canvas width="24" height="13"></canvas><h3><span lang="en">Steve</span><span lang="zh">史蒂夫</span></h3><p><span lang="en">Swings a diamond pickaxe while Claude works. The Minecraft style's default.</span><span lang="zh">Claude 工作时挥钻石镐。Minecraft 风格默认角色。</span></p></div>
-    <div class="mascot-card reveal" data-pet="creeper"><canvas width="24" height="13"></canvas><h3><span lang="en">Creeper</span><span lang="zh">苦力怕</span></h3><p><span lang="en">Flashes white near the limit, like a lit fuse.</span><span lang="zh">快用完时一闪一闪发白，像引信点着了。</span></p></div>
-    <div class="mascot-card reveal" data-pet="zombie"><canvas width="24" height="13"></canvas><h3><span lang="en">Zombie</span><span lang="zh">僵尸</span></h3><p><span lang="en">Shuffles along with its arms out.</span><span lang="zh">伸着胳膊慢慢挪。</span></p></div>
-    <div class="mascot-card reveal" data-pet="enderman"><canvas width="24" height="13"></canvas><h3><span lang="en">Enderman</span><span lang="zh">末影人</span></h3><p><span lang="en">Carries a grass block while Claude works; purple specks drift up.</span><span lang="zh">Claude 工作时搬着草方块，身边飘紫色粒子。</span></p></div>
-    <div class="mascot-card reveal" data-pet="spider"><canvas width="24" height="13"></canvas><h3><span lang="en">Spider</span><span lang="zh">蜘蛛</span></h3><p><span lang="en">Eight red eyes that dim as it tires.</span><span lang="zh">八只红眼睛，越困越暗。</span></p></div>
-    <div class="mascot-card reveal" data-pet="pig"><canvas width="24" height="13"></canvas><h3><span lang="en">Pig</span><span lang="zh">猪</span></h3><p><span lang="en">Munches a carrot while Claude works.</span><span lang="zh">Claude 工作时啃胡萝卜。</span></p></div>
-    <div class="mascot-card reveal" data-pet="wolf"><canvas width="24" height="13"></canvas><h3><span lang="en">Wolf</span><span lang="zh">狼</span></h3><p><span lang="en">Its tail shows the 5-hour window, the way a tamed wolf's shows its health.</span><span lang="zh">尾巴高低就是 5 小时额度，像驯服的狼用尾巴显示血量。</span></p></div>
-    <div class="mascot-card reveal" data-pet="golem"><canvas width="24" height="13"></canvas><h3><span lang="en">Iron Golem</span><span lang="zh">铁傀儡</span></h3><p><span lang="en">Offers a poppy when you play with it.</span><span lang="zh">你逗它时会递出一朵虞美人。</span></p></div>
+    <div class="mascot-card reveal" data-pet="steve"><canvas width="24" height="13"></canvas><h3><span lang="en">Steve</span><span lang="zh">史蒂夫</span></h3><p><span lang="en">Mines stone and finds ores, diamonds included. Eats bread when hungry. The Minecraft style's default.</span><span lang="zh">挖石头，能挖出各种矿石，包括钻石。饿了啃面包。Minecraft 风格默认角色。</span></p></div>
+    <div class="mascot-card reveal" data-pet="creeper"><canvas width="24" height="13"></canvas><h3><span lang="en">Creeper</span><span lang="zh">苦力怕</span></h3><p><span lang="en">Digs grass blocks; its fuse flashes white near the limit.</span><span lang="zh">挖草方块；快用完时引信一闪一闪发白。</span></p></div>
+    <div class="mascot-card reveal" data-pet="zombie"><canvas width="24" height="13"></canvas><h3><span lang="en">Zombie</span><span lang="zh">僵尸</span></h3><p><span lang="en">Digs cobblestone with its arms out; gnaws rotten flesh when hungry.</span><span lang="zh">伸着胳膊挖圆石；饿了啃腐肉。</span></p></div>
+    <div class="mascot-card reveal" data-pet="enderman"><canvas width="24" height="13"></canvas><h3><span lang="en">Enderman</span><span lang="zh">末影人</span></h3><p><span lang="en">Mines end stone and carries the block off while Claude works, as endermen do.</span><span lang="zh">挖末地石，Claude 工作时把方块搬走，跟游戏里一样。</span></p></div>
+    <div class="mascot-card reveal" data-pet="spider"><canvas width="24" height="13"></canvas><h3><span lang="en">Spider</span><span lang="zh">蜘蛛</span></h3><p><span lang="en">Digs mossy cobblestone; eight red eyes.</span><span lang="zh">挖苔石；八只红眼睛。</span></p></div>
+    <div class="mascot-card reveal" data-pet="pig"><canvas width="24" height="13"></canvas><h3><span lang="en">Pig</span><span lang="zh">猪</span></h3><p><span lang="en">Roots through grass blocks, munching a carrot.</span><span lang="zh">拱草方块，边拱边啃胡萝卜。</span></p></div>
+    <div class="mascot-card reveal" data-pet="wolf"><canvas width="24" height="13"></canvas><h3><span lang="en">Wolf</span><span lang="zh">狼</span></h3><p><span lang="en">Digs snowy grass. Its tail shows the 5-hour window, the way a tamed wolf's shows its health.</span><span lang="zh">挖雪地草方块。尾巴高低就是 5 小时额度，像驯服的狼用尾巴显示血量。</span></p></div>
+    <div class="mascot-card reveal" data-pet="golem"><canvas width="24" height="13"></canvas><h3><span lang="en">Iron Golem</span><span lang="zh">铁傀儡</span></h3><p><span lang="en">Mines iron ore and cracks as the window runs low, as it does losing health. Offers a poppy when you play with it.</span><span lang="zh">挖铁矿；额度越少裂得越厉害，像游戏里掉血时一样。逗它会递出一朵虞美人。</span></p></div>
   </div>
   <p class="mc-note"><span lang="en">Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</span><span lang="zh">非 Minecraft 官方产品，未经 Mojang 或 Microsoft 认可，与其无关。</span></p>
 </section>

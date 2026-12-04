@@ -7,25 +7,35 @@
   const G = window.Glowbar;
   const lang = () => document.body.dataset.lang;
   let CELL = 5; // CSS pixels per sprite pixel on the stage; follows the Size setting
+  let walkerGrid = 24; // the stage's width in sprite pixels
+  const DPR = Math.max(1, Math.min(3, devicePixelRatio || 1));
 
   // ---- Hero stage ----------------------------------------------------------
   const walker = $('walker');
   const state = { used5: 18, used1: 9, pose: 'idle', hovering: false, pinned: false, auto: true,
     mascot: 'crab', size: 'medium', palette: 'orange', bar: 'medium' };
+  // A block's height in CSS pixels; the Size setting scales the whole mine.
+  const blockPx = () => Math.round({ thin: 16, medium: 20, thick: 26 }[state.bar] * { small: 1.1, medium: 1.5, large: 2 }[state.size] / 1.5);
   const fitWalker = () => {
-    const height = { small: 52, medium: 65, large: 88 }[state.size];
+    // The Minecraft cast is drawn to the blocks' scale, as in the plugin:
+    // 16 model pixels to a block.
+    const mcCast = G.isMinecraft(state.mascot) && window.GlowbarMC;
+    const height = mcCast ? G.GRID_H * blockPx() / window.GlowbarMC.blockGrid(state.mascot)
+      : { small: 52, medium: 65, large: 88 }[state.size];
     walker.style.height = `${height}px`;
     CELL = height / G.GRID_H;
-    walker.width = Math.max(24, Math.floor(walker.clientWidth / CELL));
-    walker.height = G.GRID_H;
+    // Canvases are drawn at device pixels, so model pixels stay sharp.
+    walkerGrid = Math.max(24, Math.floor(walker.clientWidth / CELL));
+    walker.width = Math.round(walker.clientWidth * DPR);
+    walker.height = Math.round(height * DPR);
   };
   fitWalker();
-  let hero = G.create(state.mascot, { gridW: walker.width, walkLength: 3 });
+  let hero = G.create(state.mascot, { gridW: walkerGrid, walkLength: 3 });
   const rebuildHero = () => {
     fitWalker();
     const x = hero.x;
-    hero = G.create(state.mascot === 'none' ? 'crab' : state.mascot, { gridW: walker.width, walkLength: 3 });
-    hero.x = Math.min(x, walker.width - 16);
+    hero = G.create(state.mascot === 'none' ? 'crab' : state.mascot, { gridW: walkerGrid, walkLength: 3 });
+    hero.x = Math.min(x, walkerGrid - 16);
     walker.style.visibility = state.mascot === 'none' ? 'hidden' : '';
   };
   addEventListener('resize', rebuildHero);
@@ -45,7 +55,7 @@
   const palettes = {
     orange: ['#e0855c', '#ed9a6a', '#ffab75'], blue: ['#4f86ec', '#6b9cf5', '#93b8ff'],
     auto: ['var(--accent)', 'var(--accent)', 'var(--accent)'], mono: ['var(--muted)', 'var(--dim)', 'var(--text)'],
-    // Grass that dries out as the window fills; the bars become grass blocks.
+    // The bars become blocks being mined; the colours are for the card's meters.
     minecraft: ['#5fa53a', '#8fa63f', '#ad8c44'],
   };
   const CAST = ['steve', 'creeper', 'zombie', 'enderman', 'spider', 'pig', 'wolf', 'golem'];
@@ -71,29 +81,49 @@
     return zh ? `${date} ${['周日', '周一', '周二', '周三', '周四', '周五', '周六'][at.getDay()]} ${time} 重置`
       : `resets ${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][at.getDay()]} ${date} ${time}`;
   };
-  // ---- Minecraft: the pasture. Grass blocks that sheep eat down to dirt as
-  // the 5-hour window is used, the experience bar for the week beneath, and
-  // the plugin's own pasture (sheep, a creeper near the limit, the cat that
-  // chases it off). All drawn by the plugin's code, shipped as docs/minecraft.js.
+  // ---- Minecraft: the mine. The 5-hour window is a seam of blocks the mascot
+  // mines in from the right (the blocks left are the quota left) and the week
+  // is ten hearts beneath. Drawn by the plugin's code, shipped as docs/minecraft.js.
   const MC = window.GlowbarMC;
-  const mc = { v5: null, v1: null, ghost: 0, raf: 0, sim: null, pointer: null, strokes: 0, dir: 0, lastX: 0, strokeAt: 0, rested: 0 };
+  const mc = { v5: null, v1: null, ghost: 0, raf: 0, frame: 0, pointer: null };
+  const MATERIAL_NAMES = {
+    grass: ['Grass block', '草方块'], stone: ['Stone and ore', '石头和矿石'], cobblestone: ['Cobblestone', '圆石'],
+    mossy: ['Mossy cobblestone', '苔石'], endstone: ['End stone', '末地石'], snow: ['Snowy grass block', '雪地草方块'], iron: ['Iron ore', '铁矿石'],
+  };
   const mcGeom = () => {
     const bars = $('bars');
-    const H = { thin: 13, medium: 16, thick: 21 }[state.bar];
-    const X = Math.max(5, Math.round(H * 0.38));
-    const P = Math.max(2, Math.round(CELL * 0.8));
-    const lane = MC ? MC.LANE_H * P : 0;
+    const H = blockPx();
+    const X = Math.max(9, Math.round(H * 0.7));
+    const lane = 30; // room for the tooltip above the blocks
     const w = bars.clientWidth;
-    return { H, X, P, gap: 3, lane, w, h: lane + H + 3 + X, grassTop: lane, xpTop: lane + H + 3 };
+    const count = MC ? MC.blockCount(w, H) : 1;
+    const material = MC ? MC.materialOf(state.mascot) : 'grass';
+    return { H, X, gap: 3, lane, w, count, cell: w / count, material, h: lane + H + 3 + X, blocksTop: lane, heartsTop: lane + H + 3 };
   };
-  const simInput = (g, p) => ({ width: Math.floor(g.w / g.P), edge: (g.w * p / 100) / g.P, level: level(), rested: state.pose === 'rested' });
   const tipFor = (g, x, y) => {
     const zh = lang() === 'zh';
-    if (y >= g.xpTop - 2) return zh ? `经验条 · 本周已用 ${state.used1}%` : `Experience bar · ${state.used1}% of the week used`;
-    const part = MC.grassPart(x, g.w * state.used5 / 100, g.w * Math.max(state.used5, mc.ghost) / 100);
-    if (part === 'dirt') return zh ? `泥土 · 被羊吃掉了 · 已用 ${state.used5}%` : `Dirt · eaten · ${state.used5}% of 5h used`;
-    if (part === 'path') return zh ? '踩过的草 · 照这个速度，重置前会被吃到这里' : 'Trampled grass · eaten by reset at this pace';
-    return zh ? `草方块 · 5 小时还剩 ${100 - state.used5}%` : `Grass block · ${100 - state.used5}% of 5h left`;
+    const [en, cn] = MATERIAL_NAMES[g.material];
+    if (y >= g.heartsTop - 2) {
+      const hearts = MC.halves(state.used1) / 2;
+      return zh ? `生命值 · 本周还剩 ${100 - state.used1}%（${hearts} 颗心）` : `Health · ${100 - state.used1}% of the week left (${hearts} hearts)`;
+    }
+    const part = MC.minePart(x, g.w, g.H, state.used5, Math.max(state.used5, mc.ghost));
+    if (part === 'tunnel') return zh ? `挖空的矿道 · 5 小时已用 ${state.used5}%` : `Mined out · ${state.used5}% of 5h used`;
+    if (part === 'doomed') return zh ? '照这个速度，重置前会被挖到这里' : 'Mined out by reset at this pace';
+    if (part === 'cracking') return zh ? `正在挖的${cn} · 裂得越厉害，越快挖穿` : `${en}, being mined · the more cracks, the sooner it breaks`;
+    return zh ? `${cn} · 5 小时还剩 ${100 - state.used5}%` : `${en} · ${100 - state.used5}% of 5h left`;
+  };
+  // Where the mascot stands: in its tunnel against the face, or on top of
+  // the blocks until the tunnel is wide enough for it.
+  const placeMiner = (g, p) => {
+    const cw = walker.clientWidth / walkerGrid;
+    const tunnel = MC.digState(g.count, p).mined * g.cell;
+    const stand = MC.standWidth(state.mascot);
+    const inside = tunnel >= stand * cw + 4;
+    // Where the bars start inside the walker; the model stands centred on the sprite's 8th pixel.
+    const offset = $('bars').getBoundingClientRect().left - walker.getBoundingClientRect().left;
+    hero.x = inside ? (offset + g.w - tunnel) / cw - 8 + stand / 2 : (offset + g.w) / cw - 8 - stand / 2;
+    walker.style.bottom = `${154 + g.X + g.gap + (inside ? 0 : g.H) - CELL}px`;
   };
   const paintMinecraft = () => {
     mc.raf = 0;
@@ -107,95 +137,76 @@
     if (canvas.width !== Math.round(g.w * dpr) || canvas.height !== Math.round(g.h * dpr)) {
       canvas.width = Math.round(g.w * dpr); canvas.height = Math.round(g.h * dpr);
     }
-    // The mascot stands on the grass (its feet are one sprite pixel above its canvas's bottom).
-    walker.style.bottom = `${154 + g.X + g.gap + g.H - CELL}px`;
     const step = (from, to) => (from === null ? to : Math.abs(to - from) < 0.4 ? to : from + (to - from) * 0.14);
     mc.v5 = step(mc.v5, state.used5);
     mc.v1 = step(mc.v1, state.used1);
-    if (!mc.sim) mc.sim = MC.freshPasture(simInput(g, mc.v5), 7);
+    placeMiner(g, mc.v5);
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const paint = (tiles, top, left = 0, unit = 1) => {
+    const paint = (tiles, top, left = 0, unit = 1, sx = 1) => {
       for (const t of tiles) {
-        const x0 = Math.round((left + t.left * unit) * dpr), x1 = Math.round((left + (t.left + t.width) * unit) * dpr);
+        const x0 = Math.round((left + t.left * unit * sx) * dpr), x1 = Math.round((left + (t.left + t.width) * unit * sx) * dpr);
         const y0 = Math.round((top + t.top * unit) * dpr), y1 = Math.round((top + (t.top + t.height) * unit) * dpr);
         ctx.fillStyle = t.color;
         ctx.fillRect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
       }
     };
     const p = mc.v5;
-    paint(MC.grassBar({ label: '5h', width: g.w, height: g.H, blockWidth: g.H, filled: g.w * p / 100,
-      ahead: g.w * Math.max(p, mc.ghost) / 100, tone: p >= 85 ? 2 : p >= 60 ? 1 : 0 }), g.grassTop);
-    paint(MC.xpBar({ label: '1w', width: g.w, height: g.X, filled: g.w * mc.v1 / 100, ahead: 0 }), g.xpTop);
-    // The pasture: animals, effects and any crater, in lane pixels.
-    paint(MC.drawPasture(mc.sim, g.H / g.P).map(([x, y, w, h, color]) => ({ left: x, top: y, width: w, height: h, color })), 0, 0, g.P);
+    paint(MC.mineBar({ label: '5h', width: g.w, height: g.H, blockWidth: g.H, percent: p, ahead: Math.max(p, mc.ghost), material: g.material }), g.blocksTop);
+    // Hearts: drawn for a terminal's tall cells, so squeezed back to square here.
+    // At two hearts or fewer they shake, as in the game.
+    const frame = mc.frame;
+    const shaking = state.used1 >= 80 && state.used1 < 100 && !reduced;
+    const hp = g.X / 8;
+    for (const t of MC.heartsBar({ label: '1w', height: g.X, percent: mc.v1, ahead: mc.v1 })) {
+      const jolt = shaking ? ((frame * 7 + t.heart * 13) % 5 === 0 ? -hp : (frame + t.heart) % 7 === 0 ? hp : 0) : 0;
+      paint([t], g.heartsTop + jolt, 0, 1, 0.58);
+    }
     // The block under the pointer gets the game's outline and a tooltip.
-    if (mc.pointer && mc.pointer.y >= g.grassTop - 2) {
+    if (mc.pointer && mc.pointer.y >= g.blocksTop - 2) {
       const { x, y } = mc.pointer;
-      if (y < g.grassTop + g.H) {
-        const count = MC.blockCount(g.w, g.H);
-        const cell = g.w / count;
-        const i = Math.floor(x / cell);
+      if (y < g.blocksTop + g.H) {
+        const i = Math.floor(x / g.cell);
         ctx.strokeStyle = '#0d0d0d';
         ctx.lineWidth = Math.max(1, dpr);
-        ctx.strokeRect(Math.round(i * cell * dpr) + 0.5, Math.round(g.grassTop * dpr) + 0.5, Math.round(cell * dpr) - 1, Math.round(g.H * dpr) - 1);
+        ctx.strokeRect(Math.round(i * g.cell * dpr) + 0.5, Math.round(g.blocksTop * dpr) + 0.5, Math.round(g.cell * dpr) - 1, Math.round(g.H * dpr) - 1);
       }
       const tip = tipFor(g, x, y);
       ctx.font = `${12 * dpr}px ui-monospace, Menlo, monospace`;
       const tw = ctx.measureText(tip).width + 12 * dpr;
       const th = 20 * dpr;
       const tx = Math.max(0, Math.min(canvas.width - tw, x * dpr - tw / 2));
-      const ty = Math.max(0, (g.grassTop - 24) * dpr);
+      const ty = Math.max(0, (g.blocksTop - 24) * dpr);
       ctx.fillStyle = '#1a0b24'; ctx.fillRect(tx, ty, tw, th);
       ctx.strokeStyle = '#3a1a6e'; ctx.lineWidth = 2 * dpr; ctx.strokeRect(tx + dpr, ty + dpr, tw - 2 * dpr, th - 2 * dpr);
       ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'middle'; ctx.fillText(tip, tx + 6 * dpr, ty + th / 2);
     }
     if (mc.v5 !== state.used5 || mc.v1 !== state.used1) mc.raf = requestAnimationFrame(paintMinecraft);
   };
-  const tickPasture = () => {
-    if (state.palette !== 'minecraft' || !MC || !mc.sim) return;
-    if (!reduced) mc.sim = MC.stepPasture(mc.sim, simInput(mcGeom(), mc.v5 ?? state.used5));
+  const tickMine = () => {
+    if (state.palette !== 'minecraft' || !MC) return;
+    mc.frame += 1;
     if (!mc.raf) mc.raf = requestAnimationFrame(paintMinecraft);
   };
-  // Pointer over the pasture, from the bars or the mascot's lane above them.
-  const pastureAt = e => {
+  // Pointer over the mine, from the bars or the lane above them.
+  const mineAt = e => {
     const rect = $('mcbars').getBoundingClientRect();
     if (state.palette !== 'minecraft' || e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return null;
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
-  const pastureMove = e => {
-    const at = pastureAt(e);
-    mc.pointer = at;
-    if (at && mc.sim) {
-      const g = mcGeom();
-      const dir = Math.sign(at.x - mc.lastX);
-      const turned = dir !== 0 && dir !== mc.dir;
-      mc.strokes = turned ? (mc.sim.frame - mc.strokeAt <= 6 ? mc.strokes + 1 : 1) : mc.strokes;
-      if (turned) mc.strokeAt = mc.sim.frame;
-      if (mc.strokes >= 4 && at.y < g.grassTop) { mc.sim = MC.petPasture(mc.sim, at.x / g.P); mc.strokes = 0; }
-      mc.dir = dir || mc.dir; mc.lastX = at.x;
-    }
+  const mineMove = e => {
+    mc.pointer = mineAt(e);
     if (!mc.raf) mc.raf = requestAnimationFrame(paintMinecraft);
-  };
-  // A click on an animal is for the animal; true if it hit one.
-  const pastureClick = e => {
-    const at = pastureAt(e);
-    if (!at || !mc.sim) return false;
-    const g = mcGeom();
-    const { pasture, hit } = MC.pokePasture(mc.sim, at.x / g.P, at.y / g.P);
-    if (!hit) return false;
-    mc.sim = pasture;
-    return true;
   };
   const renderMinecraft = projected => {
     const on = state.palette === 'minecraft';
     $('bars').classList.toggle('blocky', on);
     $('character-row').hidden = !(on || CAST.includes(state.mascot));
-    if (!on) { $('bars').style.height = ''; walker.style.bottom = ''; mc.v5 = mc.v1 = null; mc.sim = null; return; }
+    if (!on) { $('bars').style.height = ''; walker.style.bottom = ''; mc.v5 = mc.v1 = null; return; }
     mc.ghost = projected;
     if (!mc.raf) mc.raf = requestAnimationFrame(paintMinecraft);
   };
-  addEventListener('resize', () => { mc.sim = null; if (state.palette === 'minecraft' && !mc.raf) mc.raf = requestAnimationFrame(paintMinecraft); });
+  addEventListener('resize', () => { if (state.palette === 'minecraft' && !mc.raf) mc.raf = requestAnimationFrame(paintMinecraft); });
 
   const render = () => {
     for (const [id, used] of [['fill5', state.used5], ['fill1', state.used1]]) {
@@ -291,7 +302,7 @@
         const chip = document.createElement('button');
         chip.className = `chip${state[field] === value ? ' on' : ''}`;
         chip.textContent = lang() === 'zh' ? zh : en;
-        chip.onclick = () => { state[field] = value; if (field === 'mascot' || field === 'size') { rebuildHero(); rebuildEnergy(); } render(); };
+        chip.onclick = () => { state[field] = value; if (field === 'mascot' || field === 'size' || field === 'bar') { rebuildHero(); rebuildEnergy(); } render(); };
         return chip;
       }));
     }
@@ -321,8 +332,8 @@
   bars.addEventListener('mouseenter', () => { state.hovering = true; render(); });
   bars.addEventListener('mouseleave', () => { setTimeout(() => { if (!$('card').matches(':hover')) { state.hovering = false; render(); } }, 450); });
   $('card').addEventListener('mouseleave', () => { state.hovering = false; render(); });
-  bars.addEventListener('click', e => { if (pastureClick(e)) return; state.pinned = !state.pinned; render(); });
-  bars.addEventListener('mousemove', pastureMove);
+  bars.addEventListener('click', () => { state.pinned = !state.pinned; render(); });
+  bars.addEventListener('mousemove', mineMove);
   bars.addEventListener('mouseleave', () => { mc.pointer = null; });
   $('card').addEventListener('click', e => {
     if (e.target.closest('#card-close')) { state.pinned = false; state.hovering = false; }
@@ -334,21 +345,21 @@
   // Pointer on the walker: eyes follow, a click on the crab pokes it, rubbing pets it.
   const pointerCell = e => {
     const rect = walker.getBoundingClientRect();
-    return ((e.clientX - rect.left) / rect.width) * walker.width;
+    return ((e.clientX - rect.left) / rect.width) * walkerGrid;
   };
   const overCrab = cell => cell >= hero.x && cell <= hero.x + 16;
   walker.addEventListener('mousemove', e => {
-    pastureMove(e);
+    mineMove(e);
     const cell = pointerCell(e);
     hero.hovered = overCrab(cell);
-    hero.move(cell / walker.width);
+    hero.move(cell / walkerGrid);
     walker.style.cursor = hero.hovered ? 'pointer' : 'default';
   });
   walker.addEventListener('mouseleave', () => { hero.hovered = false; mc.pointer = null; });
   // One click on the crab pokes it and opens settings, as in the plugin; here
   // that means the settings controls beside the demo light up.
   walker.addEventListener('click', e => {
-    if (!overCrab(pointerCell(e))) { pastureClick(e); return; }
+    if (!overCrab(pointerCell(e))) return;
     hero.poke();
     const controls = $('controls');
     controls.classList.add('flash');
@@ -358,11 +369,13 @@
 
   // ---- Platform minis and mascot cards -----------------------------------
   const minis = [...document.querySelectorAll('[data-mini]')].map(canvas => {
-    canvas.width = Math.max(24, Math.floor(canvas.clientWidth / 3)); canvas.height = G.GRID_H;
-    return { canvas, m: G.create(canvas.dataset.mini, { gridW: canvas.width, walkLength: 3 }) };
+    const grid = Math.max(24, Math.floor(canvas.clientWidth / 3));
+    canvas.width = Math.round(canvas.clientWidth * DPR); canvas.height = Math.round(canvas.clientHeight * DPR);
+    return { canvas, m: G.create(canvas.dataset.mini, { gridW: grid, walkLength: 3 }) };
   });
   const pets = [...document.querySelectorAll('[data-pet]')].map(card => {
     const canvas = card.querySelector('canvas');
+    canvas.width = Math.round((canvas.clientWidth || 140) * DPR); canvas.height = Math.round((canvas.clientHeight || 76) * DPR);
     const m = G.create(card.dataset.pet, { gridW: 24 });
     card.addEventListener('click', () => m.poke());
     card.addEventListener('mousemove', e => {
@@ -378,7 +391,7 @@
   let energy = [];
   function rebuildEnergy() {
     energy = [...document.querySelectorAll('[data-energy]')].map(canvas => ({
-      canvas, state: canvas.dataset.energy,
+      canvas: Object.assign(canvas, { width: Math.round((canvas.clientWidth || 96) * DPR), height: Math.round((canvas.clientHeight || 52) * DPR) }), state: canvas.dataset.energy,
       m: G.create(state.mascot === 'none' ? 'crab' : state.mascot, { gridW: 24 }),
     }));
   }
@@ -391,13 +404,14 @@
     frame += 1;
     const props = { pose: state.pose, level: level() };
     if (!reduced) hero.tick(props);
+    if (state.palette === 'minecraft' && window.GlowbarMC && mc.v5 !== null) placeMiner(mcGeom(), mc.v5);
     hero.paint(walker, props);
     for (const { canvas, m, state: s } of energy) {
       const props = s === 'rested' ? { pose: 'rested', level: 'ok' } : { pose: 'idle', level: s };
       if (!reduced) m.tick(props);
       m.paint(canvas, props);
     }
-    tickPasture();
+    tickMine();
     for (const { canvas, m } of minis) { if (!reduced) m.tick({ pose: 'idle', level: 'ok' }); m.paint(canvas, { pose: 'idle', level: 'ok' }); }
     for (const { canvas, m, kind } of pets) {
       // Each card cycles through moods so visitors see more than idle.
