@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing';
 import { blockAt, blockCount, crackPixels, digState, halves, heartsBar, materialOf, mineBar, minePart } from '../hooks/bar-layout';
 import type { Tile } from '../hooks/bar-layout';
-import { drawCreeper, drawEnderman, drawGolem, drawPig, drawSpider, drawSteve, drawWolf, drawZombie, standWidth } from '../hooks/minecraft';
+import { drawCreeper, drawEnderman, drawGolem, drawPig, drawSpider, drawSteve, drawWolf, drawZombie, blockGrid, standWidth } from '../hooks/minecraft';
 import type { DrawContext, Rect } from '../hooks/sprite';
 import { layout, wrapRows } from '../hooks/settings-card';
 
@@ -231,14 +231,14 @@ test('the Minecraft style mines blocks with the mascot in the tunnel, and shows 
   await clock.advance(800);
   await click('mascot');
   // Steve stands in his tunnel, below the top of the blocks, his model's
-  // left edge at the face; he is drawn bigger, about two rows tall.
+  // left edge at the face; he is drawn to the blocks' scale, two blocks tall.
   const zone = keyed('mascot-zone')!;
   const base = keyed('bar-5h')!.right;
   expect(zone.bottom).toBeLessThan(blocks.bottom);
   const unit = zone.width / 24;
   const leftEdge = zone.right + 12 * unit + standWidth('steve') * unit / 2;
   expect(Math.abs(leftEdge - (base + blocks.width - tunnel.left))).toBeLessThan(0.01);
-  expect(zone.height).toBeGreaterThan(2);
+  expect(Math.abs(blockGrid('steve') * 2 * zone.height / 13 - 2 * blocks.height)).toBeLessThan(0.01);
   expect((await ui.find({ key: 'mascot' }))?.props).toMatchObject({ module: expect.stringContaining('steve.ts') });
   // The Character row picks any of the eight; a long row continues on a second line.
   const ids = (await card()).rows.map(row => row.id);

@@ -98,6 +98,13 @@ export const standWidth = (kind: string): number => {
   const m = MODELS[kind];
   return m ? m.w * scaleOf(m) : 16;
 };
+// Grid pixels one block spans for this model. Models are drawn in the game's
+// own pixels, 16 to a block, so drawing one block this many grid pixels tall
+// puts every creature at its true size beside the blocks it mines.
+export const blockGrid = (kind: string): number => {
+  const m = MODELS[kind];
+  return 16 * (m ? scaleOf(m) : 0.5);
+};
 
 // ---- Overlays, in the mascot grid ------------------------------------------
 

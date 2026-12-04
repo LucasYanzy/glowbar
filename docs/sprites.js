@@ -147,7 +147,7 @@
     spider: MC.drawSpider, pig: MC.drawPig, wolf: MC.drawWolf, golem: MC.drawGolem,
   });
   // The cast draws its own bed (the plugin's mascot(draw, { ownOverlays: true }));
-  // site.js draws it bigger, as the plugin does (MINECRAFT_ZOOM).
+  // site.js draws it to the blocks' scale, as the plugin does.
   const FINE = new Set(['steve', 'creeper', 'zombie', 'enderman', 'spider', 'pig', 'wolf', 'golem']);
 
   function create(kind, { gridW = 24, walkLength = 1 } = {}) {

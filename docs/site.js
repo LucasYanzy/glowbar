@@ -14,10 +14,14 @@
   const walker = $('walker');
   const state = { used5: 18, used1: 9, pose: 'idle', hovering: false, pinned: false, auto: true,
     mascot: 'crab', size: 'medium', palette: 'orange', bar: 'medium' };
+  // A block's height in CSS pixels; the Size setting scales the whole mine.
+  const blockPx = () => Math.round({ thin: 16, medium: 20, thick: 26 }[state.bar] * { small: 1.1, medium: 1.5, large: 2 }[state.size] / 1.5);
   const fitWalker = () => {
-    // The Minecraft cast is drawn bigger, as in the plugin.
-    const zoom = G.isMinecraft(state.mascot) ? G.MINECRAFT_ZOOM : 1;
-    const height = { small: 52, medium: 65, large: 88 }[state.size] * zoom;
+    // The Minecraft cast is drawn to the blocks' scale, as in the plugin:
+    // 16 model pixels to a block.
+    const mcCast = G.isMinecraft(state.mascot) && window.GlowbarMC;
+    const height = mcCast ? G.GRID_H * blockPx() / window.GlowbarMC.blockGrid(state.mascot)
+      : { small: 52, medium: 65, large: 88 }[state.size];
     walker.style.height = `${height}px`;
     CELL = height / G.GRID_H;
     // Canvases are drawn at device pixels, so model pixels stay sharp.
@@ -88,7 +92,7 @@
   };
   const mcGeom = () => {
     const bars = $('bars');
-    const H = { thin: 13, medium: 16, thick: 21 }[state.bar];
+    const H = blockPx();
     const X = Math.max(9, Math.round(H * 0.7));
     const lane = 30; // room for the tooltip above the blocks
     const w = bars.clientWidth;
@@ -298,7 +302,7 @@
         const chip = document.createElement('button');
         chip.className = `chip${state[field] === value ? ' on' : ''}`;
         chip.textContent = lang() === 'zh' ? zh : en;
-        chip.onclick = () => { state[field] = value; if (field === 'mascot' || field === 'size') { rebuildHero(); rebuildEnergy(); } render(); };
+        chip.onclick = () => { state[field] = value; if (field === 'mascot' || field === 'size' || field === 'bar') { rebuildHero(); rebuildEnergy(); } render(); };
         return chip;
       }));
     }

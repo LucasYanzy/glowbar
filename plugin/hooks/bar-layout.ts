@@ -116,6 +116,9 @@ export type MineInput = {
   material: Material;
 };
 
+// How much light the tunnel's back wall gets.
+const WALL = 0.34;
+
 export function mineBar({ label, width, height, blockWidth, percent, ahead, material }: MineInput): Tile[] {
   const count = blockCount(width, blockWidth);
   const cell = width / count;
@@ -126,13 +129,20 @@ export function mineBar({ label, width, height, blockWidth, percent, ahead, mate
   const doomed = digState(count, Math.max(percent, ahead)).mined;
   const out: Tile[] = [];
   const standing = count - mined;
-  // The dug-out stretch: the dark back wall of the tunnel, with a little
-  // texture so it reads as stone and not as a gap.
+  // The dug-out stretch: the tunnel's back wall, the same blocks in shadow,
+  // so the bar still runs the whole width and reads as used, not as a gap.
   if (mined > 0) {
-    out.push({ key: `${label}-tunnel`, left: standing * cell, top: 0, width: mined * cell, height, color: '#1d1a17' });
+    const wall = (c: string) => shade(c, WALL);
+    out.push({ key: `${label}-tunnel`, left: standing * cell, top: 0, width: mined * cell, height,
+      color: wall(blockAt(material, standing).pal['.'] ?? '#7f7f7f') });
     for (let i = standing; i < count; i++) {
-      out.push({ key: `${label}-b${i}-wall`, left: i * cell + 2 * px, top: 3 * py, width: px, height: py, color: '#2a2622' });
-      out.push({ key: `${label}-b${i}-wall2`, left: i * cell + 5 * px, top: 6 * py, width: px, height: py, color: '#2a2622' });
+      const left = i * cell;
+      const { rows, pal } = blockAt(material, i);
+      const base = pal['.'] ?? '#7f7f7f';
+      runs(rows).forEach(([x, y, w, h, k], n) => {
+        out.push({ key: `${label}-b${i}-w${n}`, left: left + x * px, top: y * py, width: w * px, height: h * py, color: wall(pal[k] ?? base) });
+      });
+      out.push({ key: `${label}-b${i}-wseam`, left: left + 7.5 * px, top: 0, width: px / 2, height, color: wall(shade(base, 0.8)) });
     }
   }
   for (let i = 0; i < standing; i++) {

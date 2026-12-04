@@ -8,7 +8,7 @@ import { blockHeights, insets, resolveLanguage, restore, seed, sizes, strings, t
 import { palettes, tone } from './palette';
 import type { UsageRow } from './usage-card';
 import { GRID_H, GRID_W, MINECRAFT_ZOOM } from './sprite';
-import { standWidth } from './minecraft';
+import { blockGrid, standWidth } from './minecraft';
 import type { SettingsRow } from './settings-card';
 import { COLUMN_GAP, LABEL_COLUMNS, TWO_COLUMNS_FROM, wrapRows } from './settings-card';
 import { addSample, forecast, LOOKBACK } from './forecast';
@@ -454,7 +454,7 @@ export const register: Register = (on, options) => {
           '1. **用量条**：两条细线贴在输入框上沿，下面是 5 小时额度，上面是每周额度。悬停看已用多少、几点重置；点一下用量条让卡片一直开着。',
           '2. **吉祥物就是你的 5 小时额度**：用得少时活蹦乱跳；过 60% 开始犯困、慢慢眨眼；过 85% 冒汗、来回踱步；用完了趴下，头顶亮一个空电池；额度重置时满血欢呼。',
           '3. **设置**：点一下吉祥物。第一行"风格"一键换吉祥物和配色（Claude、Codex、萤火、Minecraft），也可以在下面单独选。',
-          '4. **Minecraft 风格**：5 小时用量条是一排方块，剩下的方块就是剩下的额度。你选的生物从右往左挖，站在挖出的矿道里；Claude 干活时它挥镐，正在挖的那块按游戏里的 10 级裂纹碎开；颜色暗一点的方块是照这个速度重置前会挖到的。挖什么看生物：史蒂夫挖石头和矿石，末影人挖末地石，狼在雪地，铁傀儡挖铁矿，苦力怕和猪挖草方块。用到 60% 它饿了，不再蹦跳，会停下来吃东西；85% 它时不时闪红掉血（苦力怕引信发白，铁傀儡开裂）；100% 它上床睡到重置。每周用量是下面的 10 颗心，按半颗算，只剩两颗时会抖。"角色"一行可以换史蒂夫、苦力怕、僵尸、末影人、蜘蛛、猪、狼、铁傀儡，都按游戏模型的真实比例画。',
+          '4. **Minecraft 风格**：5 小时用量条是一排方块，剩下的方块就是剩下的额度。你选的生物从右往左挖，站在挖出的矿道里；Claude 干活时它挥镐，正在挖的那块按游戏里的 10 级裂纹碎开；颜色暗一点的方块是照这个速度重置前会挖到的。挖什么看生物：史蒂夫挖石头和矿石，末影人挖末地石，狼在雪地，铁傀儡挖铁矿，苦力怕和猪挖草方块。用到 60% 它饿了，不再蹦跳，会停下来吃东西；85% 它时不时闪红掉血（苦力怕引信发白，铁傀儡开裂）；100% 它上床睡到重置。每周用量是下面的 10 颗心，按半颗算，只剩两颗时会抖。"角色"一行可以换史蒂夫、苦力怕、僵尸、末影人、蜘蛛、猪、狼、铁傀儡，都和方块同比例画，跟游戏里一样：史蒂夫两格高，狼不到一格。“大小”会把方块和生物一起放大。',
           '5. **演示**：输入 `/glowbar demo`，16 秒看完整个周期。',
         ].join('\n')
         : [
@@ -462,7 +462,7 @@ export const register: Register = (on, options) => {
           "1. **Bars**: two thin lines on the composer's top edge, the 5-hour window below and the week above. Hover for how much is used and when it resets; click the bars to keep the card open.",
           '2. **The mascot is your 5-hour window**: lively while there is plenty left; drowsy with slow blinks past 60%; sweating and pacing past 85%; flat out with an empty battery at 100%; and cheering when the window resets.',
           '3. **Settings**: click the mascot. The first row, Style, sets the mascot and colors in one tap (Claude, Codex, Firefly, Minecraft); the rows below pick them separately.',
-          '4. **Minecraft style**: the 5-hour bar is a row of blocks, and the blocks left are the quota left. The creature you pick mines in from the right and stands in its tunnel: it swings while Claude works, and the block it’s on cracks through the game’s ten stages. Darker blocks are where this pace digs to by reset. What it mines depends on who: Steve finds stone and ore, the enderman end stone, the wolf snowy grass, the iron golem iron ore, the creeper and the pig grass. At 60% it gets hungry: no more hopping, and it stops to eat. At 85% it flashes red now and then as it takes damage (the creeper’s fuse fizzes, the iron golem cracks). At 100% it sleeps in a bed until the reset. The week is the ten hearts below, in half hearts; they shake when you’re down to two. The Character row picks Steve, a creeper, a zombie, an enderman, a spider, a pig, a wolf or an iron golem, each drawn to the game model’s own proportions.',
+          '4. **Minecraft style**: the 5-hour bar is a row of blocks, and the blocks left are the quota left. The creature you pick mines in from the right and stands in its tunnel: it swings while Claude works, and the block it’s on cracks through the game’s ten stages. Darker blocks are where this pace digs to by reset. What it mines depends on who: Steve finds stone and ore, the enderman end stone, the wolf snowy grass, the iron golem iron ore, the creeper and the pig grass. At 60% it gets hungry: no more hopping, and it stops to eat. At 85% it flashes red now and then as it takes damage (the creeper’s fuse fizzes, the iron golem cracks). At 100% it sleeps in a bed until the reset. The week is the ten hearts below, in half hearts; they shake when you’re down to two. The Character row picks Steve, a creeper, a zombie, an enderman, a spider, a pig, a wolf or an iron golem, each drawn to scale with the blocks, as in the game: Steve two blocks tall, the wolf under one. Size scales the blocks and the creature together.',
           '5. **Demo**: run `/glowbar demo` to watch a whole window in 16 seconds.',
         ].join('\n') };
     }
@@ -633,7 +633,13 @@ export const register: Register = (on, options) => {
     const { settings } = session;
     const t = strings[resolveLanguage(settings.language)];
     const palette = palettes[settings.theme];
-    const scale = settings.mascot !== 'none' ? sizes[settings.size] : 0;
+    // A grass block's height in rows. The Size row makes the whole mine
+    // bigger or smaller, blocks and creature together.
+    const blockHeight = blockHeights[settings.bar] * sizes[settings.size] / sizes.medium;
+    // The Minecraft cast is drawn to the blocks' scale, as in the game: Steve
+    // two blocks tall, the wolf under one, the enderman nearly three.
+    const scale = settings.mascot === 'none' ? 0 : isMinecraft(settings.mascot)
+      ? blockHeight / (blockGrid(settings.mascot) * 0.09 * MINECRAFT_ZOOM) : sizes[settings.size];
     const motion = animates(session);
     const dozing = !e.props.isWorking && data.now - session.lastActive > SLEEP_AFTER_MS;
     const pose: MascotPose = demo?.pose ?? session.pose ?? (e.props.isWorking ? 'working' : dozing ? 'sleep' : 'idle');
@@ -666,7 +672,6 @@ export const register: Register = (on, options) => {
     // shows the week as hearts; a block is square, so its width in columns
     // follows from its height in rows (a column is 0.58 of a row).
     const blocky = settings.theme === 'minecraft';
-    const blockHeight = blockHeights[settings.bar];
     const heartsHeight = Math.max(0.36, blockHeight * 0.8);
     const barHeight = blocky ? blockHeight : thickness[settings.bar];
     // Minecraft: the hearts hug the composer and the blocks sit on top.
@@ -684,8 +689,7 @@ export const register: Register = (on, options) => {
     // The hover zone covers both bars and a little above them (room for the
     // Minecraft tooltip too), so it is easy to hit.
     const zoneHeight = blocky ? stackTop + 1.3 : Math.max(0.8, stackHeight + 0.4);
-    // The mascot's region is wider than the sprite so it can walk about. The
-    // Minecraft cast is drawn bigger, at the game's proportions.
+    // The mascot's region is wider than the sprite so it can walk about.
     const zoom = isMinecraft(settings.mascot) ? MINECRAFT_ZOOM : 1;
     const unit = 0.155 * scale * zoom;
     const mascotWidth = GRID_W * unit;
