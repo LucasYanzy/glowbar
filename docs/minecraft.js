@@ -255,6 +255,7 @@
     // Model pixels to the mascot grid: one scale for the whole model, centred,
     // standing on row 11. No model pixel is bigger than half a grid pixel.
     const scaleOf = (m) => Math.min(0.5, 11 / m.h, 20 / m.w);
+    const bedLength = (m) => 2 * 16 * scaleOf(m);
     const fit = (rects, m) => {
       const k = scaleOf(m);
       return rects.map(([x, y, w, h, c]) => [8 + (x - m.w / 2) * k, 11 - (m.h - y) * k, w * k, h * k, c]);
@@ -296,9 +297,9 @@
       steve: { w: 16, h: 32 }, zombie: { w: 16, h: 32 }, creeper: { w: 10, h: 26 }, enderman: { w: 14, h: 46 },
       golem: { w: 30, h: 43 }, spider: { w: 34, h: 14 }, pig: { w: 25, h: 15 }, wolf: { w: 31, h: 17 },
     };
-    const standWidth = (kind) => {
+    const standWidth = (kind, inBed = false) => {
       const m = MODELS[kind];
-      return m ? m.w * scaleOf(m) : 16;
+      return m ? (inBed ? bedLength(m) : m.w * scaleOf(m)) : 16;
     };
     // Grid pixels one block spans for this model. Models are drawn in the game's
     // own pixels, 16 to a block, so drawing one block this many grid pixels tall
@@ -319,19 +320,25 @@
     });
 
     // A red bed, side on (two blocks long): pillow on the left, where the face lies.
-    const bed = (frame, face) => [
-      box(1.5, 10, 1, 1, '#5e4426'), box(13.5, 10, 1, 1, '#5e4426'),
-      box(1, 9, 14, 1, '#8b6a3e'), box(1, 9, 14, 0.5, '#a07c4a'),
-      box(5, 7.5, 10, 1.5, '#a12a2a'), box(5, 7.5, 10, 0.5, '#c43a3a'),
-      box(1, 7.5, 4, 1.5, '#e6e6e6'), box(1, 7.5, 4, 0.5, '#ffffff'),
-      // The face: 8×8 model pixels at half a grid pixel each, on the pillow.
-      ...face.map(([x, y, w, h, c]) => [1 + x / 2, 3.5 + y / 2, w / 2, h / 2, c]),
-      ...zzz(frame, 7, 3.5),
-    ];
+    // The bed is two blocks long, as in the game, whatever scale the sleeper is
+    // drawn at. It is laid out 14 grid pixels long, then scaled about its feet.
+    const bed = (frame, face, model) => {
+      const f = bedLength(model) / 14;
+      const rects = [
+        box(1.5, 10, 1, 1, '#5e4426'), box(13.5, 10, 1, 1, '#5e4426'),
+        box(1, 9, 14, 1, '#8b6a3e'), box(1, 9, 14, 0.5, '#a07c4a'),
+        box(5, 7.5, 10, 1.5, '#a12a2a'), box(5, 7.5, 10, 0.5, '#c43a3a'),
+        box(1, 7.5, 4, 1.5, '#e6e6e6'), box(1, 7.5, 4, 0.5, '#ffffff'),
+        // The face: 8×8 model pixels at half a grid pixel each, on the pillow.
+        ...face.map(([x, y, w, h, c]) => [1 + x / 2, 3.5 + y / 2, w / 2, h / 2, c]),
+        ...zzz(frame, 7, 3.5),
+      ];
+      return rects.map(([x, y, w, h, c]) => [8 + (x - 8) * f, 11 - (11 - y) * f, w * f, h * f, c]);
+    };
 
     // Everything shared: bed when out, dozing z's, the red flash when starving.
     const finish = (ctx, m, model, body, face) => {
-      if (m.out) return bed(ctx.frame, face);
+      if (m.out) return bed(ctx.frame, face, model);
       let rects = fit(body, model);
       if (m.hurtNow) rects = rects.map(([x, y, w, h, c]) => [x, y, w, h, redden(c)]);
       if (m.asleep) rects = [...rects, ...zzz(ctx.frame, 12, 3)];
@@ -414,7 +421,7 @@
       box(x + 3, y + 5, 1, 5, '#e6e0d4'), box(x + 4, y + 5, 1, 5, '#b3ab9d'),
     ];
 
-    const SPIDER = { F: '#3a302a', f: '#2c2420', R: '#c8102e', H: '#ff5a5a', r: '#7a0b1b' };
+    const SPIDER = { F: '#7b6858', f: '#5a4a3f', R: '#c8102e', H: '#ff5a5a', r: '#7a0b1b' };
     const spiderFace = (open, tired, x = 0, y = 0) => art(x, y, [
       'FFfFFfFF',
       'FfFFFFfF',
@@ -591,7 +598,8 @@
     const SPIDER_MODEL = { w: 34, h: 14 };
     const drawSpider = (ctx) => {
       const m = mood(ctx);
-      const leg = '#2f2823';
+      // Lighter than the game's near-black, or it is lost against the tunnel wall.
+      const leg = '#6a594c';
       const legs = [0, 1, 2, 3].flatMap((k) => {
         const lift = (m.step || m.working) && (k + ctx.frame) % 2 === 0 ? 1 : 0;
         const startX = 12;
@@ -609,7 +617,7 @@
       const mirror = (rects) => rects.map(([x, y, w, h, c]) => [34 - x - w, y, w, h, c]);
       const body = [
         ...legs, ...mirror(legs),
-        ...art(12, 0, ['.ffffffff.', 'fFfffFffff', 'ffffFfffFf', 'fFfffffFff', 'ffffFfffff', 'fffFffffFf', 'fFffffFfff', '.ffffffff.'], { f: '#2c2420', F: '#43372f' }),
+        ...art(12, 0, ['.ffffffff.', 'fFfffFffff', 'ffffFfffFf', 'fFfffffFff', 'ffffFfffff', 'fffFffffFf', 'fFffffFfff', '.ffffffff.'], { f: '#54463c', F: '#6e5d50' }),
         ...spiderFace(!m.blink, m.hungry, 13 + ctx.look, 4),
       ];
       return finish(ctx, m, SPIDER_MODEL, body, spiderFace(false, false));

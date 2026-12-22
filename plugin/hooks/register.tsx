@@ -105,7 +105,7 @@ async function change($: EngineInterface, session: Session, patch: Partial<Setti
 // Settings open in the desktop app's own pane: never clipped by the space
 // beside the composer, and with native buttons.
 const SETTINGS_PANE = 'glowbar-settings';
-export const VERSION = '2.20.0';
+export const VERSION = '2.20.1';
 const MATERIAL_NAMES_ZH: Record<Material, string> = {
   grass: '草方块', stone: '石头和矿石', cobblestone: '圆石', mossy: '苔石', endstone: '末地石', snow: '雪地草方块', iron: '铁矿石',
 };
@@ -695,15 +695,15 @@ export const register: Register = (on, options) => {
     const mascotWidth = GRID_W * unit;
     const mascotHeight = GRID_H * 0.09 * scale * zoom;
     // Minecraft: the mascot mines its way in from the right, so it stands in
-    // the tunnel against the face, on top of the blocks until the tunnel is
-    // wide enough. A sprite's feet are one pixel above its region's bottom,
+    // the tunnel against the face, or on top of the blocks still standing
+    // until the tunnel is wide enough. A sprite's feet are one pixel above its region's bottom,
     // and the model stands centred in its region.
     const material: Material = materialOf(settings.mascot);
     const blockCells = blockCount(width, blockHeight / 0.58);
     const tunnel = blocky ? digState(blockCells, short ?? 0).mined * (width / blockCells) : 0;
-    const stand = standWidth(settings.mascot) * unit;
+    const stand = standWidth(settings.mascot, level === 'out') * unit;
     const inTunnel = blocky && tunnel >= stand + 0.2;
-    const mascotRight = inTunnel ? right + tunnel - GRID_W / 2 * unit - stand / 2 : right;
+    const mascotRight = inTunnel ? right + tunnel - GRID_W / 2 * unit - stand / 2 : right + tunnel;
     const mascotBottom = !blocky ? 0.30 : (inTunnel ? blocksBottom : stackHeight) - 0.09 * scale * zoom + 0.01;
     const cardBottom = Math.max(0.6, 0.38 + edgeOffset + mascotHeight);
     // While a card slides in it rises the last third of a row into place.
@@ -725,7 +725,7 @@ export const register: Register = (on, options) => {
       const details = describeQuota(quota, data.now, t);
       return { label, percent: used, color: colors[tone(used ?? 0)], usage: details.usage, reset: details.reset };
     });
-    const mascotProps = { pose, scale, motion, level };
+    const mascotProps = { pose, scale, motion, level, wall: inTunnel };
     const zhTips = resolveLanguage(settings.language) === 'zh';
     const used5 = Math.round(short ?? 0);
     const used1 = Math.round(weekly ?? 0);

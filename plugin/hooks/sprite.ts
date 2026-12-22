@@ -127,7 +127,7 @@ export function advance(state: State, props: MascotProps): State {
     s.action = pick(s, IDLE_BY_LEVEL[level]);
     s.actionAt = s.frame;
     s.actionEnd = s.frame + between(s, ...LENGTH[s.action]);
-    if (s.action === 'walk') s.dir = s.x <= 1 ? 1 : s.x >= GRID_W - SPRITE_W - 1 ? -1 : random(s) < 0.5 ? -1 : 1;
+    if (s.action === 'walk') s.dir = props.wall || s.x <= 1 ? 1 : s.x >= GRID_W - SPRITE_W - 1 ? -1 : random(s) < 0.5 ? -1 : 1;
   }
   // Blinks also happen on their own now and then.
   if (!s.action && props.pose !== 'sleep' && !out && random(s) < (level === 'low' ? 0.05 : 0.025)) {
@@ -136,10 +136,12 @@ export function advance(state: State, props: MascotProps): State {
     s.actionEnd = s.frame + 1;
   }
   // Pacing is quick when nervous, an amble when drowsy.
+  // The block being mined is on its left: no walking into it.
+  const min = props.wall ? HOME_X : 0;
   const stride = level === 'critical' ? 1 : level === 'low' ? 3 : 2;
   if (s.action === 'walk' && s.frame % stride === 0) {
-    s.x += s.dir;
-    if (s.x <= 0 || s.x >= GRID_W - SPRITE_W) s.dir = (-s.dir) as -1 | 1;
+    s.x = Math.max(min, s.x + s.dir);
+    if (s.x <= min || s.x >= GRID_W - SPRITE_W) s.dir = (-s.dir) as -1 | 1;
   } else if (!s.action && s.frame % 3 === 0 && s.x !== HOME_X && props.pose !== 'sleep' && !out) {
     // Wander back home.
     s.x += s.x < HOME_X ? 1 : -1;

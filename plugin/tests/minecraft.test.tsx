@@ -2,6 +2,7 @@ import { expect, mock, test } from 'claude-code/testing';
 import { blockAt, blockCount, crackPixels, digState, halves, heartsBar, materialOf, mineBar, minePart } from '../hooks/bar-layout';
 import type { Tile } from '../hooks/bar-layout';
 import { drawCreeper, drawEnderman, drawGolem, drawPig, drawSpider, drawSteve, drawWolf, drawZombie, blockGrid, standWidth } from '../hooks/minecraft';
+import { advance, fresh } from '../hooks/sprite';
 import type { DrawContext, Rect } from '../hooks/sprite';
 import { layout, wrapRows } from '../hooks/settings-card';
 
@@ -95,21 +96,21 @@ const ctx = (over: Partial<DrawContext> = {}): DrawContext => ({
 const key = (rects: Rect[]) => JSON.stringify(rects);
 const colors = (rects: Rect[]) => new Set(rects.map(rect => rect[4]));
 
-test('every Minecraft character stays on its grid in every pose, level and action', () => {
+// One test per character: together they are tens of thousands of drawings,
+// too many for one test's time limit on a busy machine.
+for (const [name, draw] of Object.entries(cast)) test(`the ${name} stays on its grid in every pose, level and action`, () => {
   const poses = ['idle', 'typing', 'send', 'working', 'done', 'sleep'] as const;
   const levels = ['ok', 'low', 'critical', 'out', 'unknown'] as const;
   const actions = [null, 'blink', 'look-left', 'look-right', 'wave', 'walk', 'dance'] as const;
-  for (const [name, draw] of Object.entries(cast)) {
-    for (const pose of poses) for (const level of levels) for (const action of actions) for (const frame of [0, 1, 2, 3, 5, 8, 13]) {
-      for (const look of [-1, 0, 1] as const) {
-        const rects = draw(ctx({ pose, level, action, frame, look, t: frame, walking: action === 'walk' }));
-        expect(rects.length).toBeGreaterThan(5);
-        for (const [x, y, w, h] of rects) {
-          // The sprite grid: the region runs 4 either side of the 16 sprite
-          // columns, the engine's spare row is above, and the ground is under row 11.
-          const inside = x >= -4 - 1e-9 && x + w <= 20 + 1e-9 && y >= -1.6 && y + h <= 11 + 1e-9 && w > 0 && h > 0;
-          if (!inside) throw new Error(`${name} ${pose}/${level}/${action} frame ${frame}: ${[x, y, w, h]}`);
-        }
+  for (const pose of poses) for (const level of levels) for (const action of actions) for (const frame of [0, 1, 2, 3, 5, 8, 13]) {
+    for (const look of [-1, 0, 1] as const) {
+      const rects = draw(ctx({ pose, level, action, frame, look, t: frame, walking: action === 'walk' }));
+      if (rects.length <= 5) throw new Error(`${name} ${pose}/${level}/${action} frame ${frame}: only ${rects.length} rects`);
+      for (const [x, y, w, h] of rects) {
+        // The sprite grid: the region runs 4 either side of the 16 sprite
+        // columns, the engine's spare row is above, and the ground is under row 11.
+        const inside = x >= -4 - 1e-9 && x + w <= 20 + 1e-9 && y >= -1.6 && y + h <= 11 + 1e-9 && w > 0 && h > 0;
+        if (!inside) throw new Error(`${name} ${pose}/${level}/${action} frame ${frame}: ${[x, y, w, h]}`);
       }
     }
   }
@@ -125,7 +126,12 @@ test('each character lives the window the way the game would', () => {
     if (!hurt.every(reddened)) throw new Error(`${name} has no hurt flash`);
     if (draw(ctx({ level: 'critical', frame: 5 })).every(reddened)) throw new Error(`${name} is always red`);
     // Out: in bed until the reset.
-    if (!colors(draw(ctx({ level: 'out', pose: 'sleep' }))).has('#a12a2a')) throw new Error(`${name} is not in bed`);
+    const bed = draw(ctx({ level: 'out', pose: 'sleep' }));
+    if (!colors(bed).has('#a12a2a')) throw new Error(`${name} is not in bed`);
+    // The bed is two blocks long, and register.tsx is told so.
+    const bedLeft = Math.min(...bed.map(([x]) => x));
+    const bedRight = Math.max(...bed.map(([x, , w]) => x + w));
+    if (!near(bedRight - bedLeft, 2 * blockGrid(name)) || !near(standWidth(name, true), 2 * blockGrid(name))) throw new Error(`${name}'s bed is ${bedRight - bedLeft} long`);
     // Standing on the ground, at the game's proportions.
     const feet = Math.max(...draw(ctx({ frame: 1 })).map(([, y, , h]) => y + h));
     if (Math.abs(feet - 11) > 1e-9) throw new Error(`${name} is not on the ground`);
@@ -164,6 +170,21 @@ test('a row of choices too long for one line continues on the next', () => {
   expect(rows.length).toBe(2);
   expect(rows.map(row => [row.id, row.title])).toEqual([['character', '角色'], ['character~2', '']]);
   expect(rows.flatMap(row => row.choices)).toHaveLength(8);
+});
+
+test('a creature in the tunnel never walks into the block it is mining', () => {
+  const props = { pose: 'idle', scale: 1, motion: true, level: 'critical' } as const;
+  const leftmost = (wall: boolean) => {
+    let state = { ...fresh(), seed: 7 };
+    let min = state.x;
+    for (let i = 0; i < 3000; i++) {
+      state = advance(state, { ...props, wall });
+      min = Math.min(min, state.x);
+    }
+    return min;
+  };
+  expect(leftmost(false)).toBe(0);
+  expect(leftmost(true)).toBe(4);
 });
 
 test('the Minecraft style mines blocks with the mascot in the tunnel, and shows the week as hearts', {
@@ -240,6 +261,23 @@ test('the Minecraft style mines blocks with the mascot in the tunnel, and shows 
   expect(Math.abs(leftEdge - (base + blocks.width - tunnel.left))).toBeLessThan(0.01);
   expect(Math.abs(blockGrid('steve') * 2 * zone.height / 13 - 2 * blocks.height)).toBeLessThan(0.01);
   expect((await ui.find({ key: 'mascot' }))?.props).toMatchObject({ module: expect.stringContaining('steve.ts') });
+  // Barely used: the tunnel is too narrow, so he stands on the blocks still
+  // there, not over the hole. Used up: his bed starts at the bar's left end.
+  const measure = async (percentUsed: number) => {
+    await $.session.measure({ context: { window: 50 }, changed: ['rateLimits'], rateLimits: [
+      { kind: 'five_hour', percentUsed, resetsAt: later }, { kind: 'seven_day', percentUsed: 70, resetsAt: week }] });
+    await clock.advance(5);
+    const found = await ui.findAll({ type: 'Box' });
+    const at = (k: string) => found.find(box => box.props.key === k)?.props as Placed;
+    return { bar: at('bar-5h'), hole: at('5h-tunnel'), zone: at('mascot-zone') };
+  };
+  const early = await measure(1.5);
+  expect(early.zone.bottom).toBeGreaterThan(early.bar.bottom);
+  expect(Math.abs(early.zone.right - (early.bar.right + early.hole.width))).toBeLessThan(0.01);
+  const spent = await measure(100);
+  const px = spent.zone.width / 24;
+  expect(Math.abs(spent.zone.right + 12 * px + standWidth('steve', true) * px / 2 - (spent.bar.right + spent.bar.width))).toBeLessThan(0.01);
+  await measure(41);
   // The Character row picks any of the eight; a long row continues on a second line.
   const ids = (await card()).rows.map(row => row.id);
   expect(ids).toContain('character');

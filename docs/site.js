@@ -118,11 +118,11 @@
   const placeMiner = (g, p) => {
     const cw = walker.clientWidth / walkerGrid;
     const tunnel = MC.digState(g.count, p).mined * g.cell;
-    const stand = MC.standWidth(state.mascot);
+    const stand = MC.standWidth(state.mascot, level() === 'out');
     const inside = tunnel >= stand * cw + 4;
     // Where the bars start inside the walker; the model stands centred on the sprite's 8th pixel.
     const offset = $('bars').getBoundingClientRect().left - walker.getBoundingClientRect().left;
-    hero.x = inside ? (offset + g.w - tunnel) / cw - 8 + stand / 2 : (offset + g.w) / cw - 8 - stand / 2;
+    hero.x = inside ? (offset + g.w - tunnel) / cw - 8 + stand / 2 : (offset + g.w - tunnel) / cw - 8 - stand / 2;
     walker.style.bottom = `${154 + g.X + g.gap + (inside ? 0 : g.H) - CELL}px`;
   };
   const paintMinecraft = () => {
