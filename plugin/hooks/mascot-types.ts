@@ -9,4 +9,4 @@ export type MascotKind = 'crab' | 'firefly' | 'bot'
   | 'steve' | 'creeper' | 'zombie' | 'enderman' | 'spider' | 'pig' | 'wolf' | 'golem';
 // The Minecraft cast, picked from its own row under the Minecraft style.
 export const MINECRAFT_MASCOTS = ['steve', 'creeper', 'zombie', 'enderman', 'spider', 'pig', 'wolf', 'golem'] as const;
-export type MascotProps = { pose: MascotPose; scale: number; motion: boolean; level: GlowLevel };
+export type MascotProps = { pose: MascotPose; scale: number; motion: boolean; level: GlowLevel; wall?: boolean };
